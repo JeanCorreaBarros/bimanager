@@ -6,13 +6,15 @@ const { FORMATOS, encargarPlan, planDelDia, memoriaEditorial, fechasEntre, titul
 const { reparto } = require('./comun'), { equipoDe } = require('./agentes'), { encargarPropio } = require('./herramientas');
 
 const HORAS = { abrir: 0, empresas: 0, mensajes: 1, contenido: 0, enviar: 3, publicar: 3, cierre: 9 }; // horas después del inicio
+/** Con varios computadores en la empresa, solo el principal prepara el contenido y las tareas diarias. Así no salen repetidas. */
+const metas = (a) => (a.leer('secundario') ? { ...a.ajustes.metas, contenidosPorDia: 0, extrasPorDia: 0 } : a.ajustes.metas);
 const cta = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const desde = (dia) => new Date(`${dia}T00:00:00`).toISOString();
-const hora = (a, k) => `${String(a.ajustes.metas.inicio + HORAS[k]).padStart(2, '0')}:00`;
-const laborable = (a, dia = a.dia) => a.ajustes.metas.finDeSemana || ![0, 6].includes(new Date(`${dia}T12:00:00Z`).getUTCDay());
+const hora = (a, k) => `${String(metas(a).inicio + HORAS[k]).padStart(2, '0')}:00`;
+const laborable = (a, dia = a.dia) => metas(a).finDeSemana || ![0, 6].includes(new Date(`${dia}T12:00:00Z`).getUTCDay());
 /** Domingos y festivos se busca y se escribe, pero no se le escribe a nadie: los mensajes esperan al siguiente día. */
 const seEnvia = (dia) => new Date(`${dia}T12:00:00Z`).getUTCDay() !== 0 && !fechasEntre(dia, dia).some((f) => f.festivo);
-const envios = (a, dia = a.dia) => (seEnvia(dia) ? a.ajustes.metas.mensajesPorDia : 0);
+const envios = (a, dia = a.dia) => (seEnvia(dia) ? metas(a).mensajesPorDia : 0);
 const GRUPO = { industria: ['de industria', 'de industria'], comercio: ['comercio', 'comercios'], servicios: ['de servicios o salud', 'de servicios o salud'], operacion: ['de logística, construcción o inmobiliaria', 'de logística, construcción o inmobiliaria'], colegios: ['colegio', 'colegios'] };
 const busca = (a, cuantas, hay) => `${reparto(a, cuantas, hay).map(([g, k]) => cta(k, ...GRUPO[g])).join(', ')}${a.leer('enfoque') ? `. Enfoque: ${a.leer('enfoque')}` : ''}`;
 const lunes = (dia) => sumarDias(dia, -((new Date(`${dia}T12:00:00Z`).getUTCDay() + 6) % 7));
@@ -45,7 +47,7 @@ const cupo = (meta, esperan) => Math.max(0, Math.min(meta, meta * 3 - esperan));
 const deRedes = (m) => [m.contenidosPorDia && cta(m.contenidosPorDia, 'reel', 'reels'), m.extrasPorDia && cta(m.extrasPorDia, 'pieza más', 'piezas más')].filter(Boolean).join(' y ');
 /** Si la meta de contenido sube con el día ya repartido, encarga solo lo que falta. Una vez por cada subida. */
 function completar(a, ahora) {
-  const p = a.leer('plan'), m = a.ajustes.metas, c = cuentas(a), pedido = p.pedido || { reels: c.reels.hechos + c.reels.encola, extras: c.extras.hechos + c.extras.encola };
+  const p = a.leer('plan'), m = metas(a), c = cuentas(a), pedido = p.pedido || { reels: c.reels.hechos + c.reels.encola, extras: c.extras.hechos + c.extras.encola };
   const quiere = { reels: Math.max(0, m.contenidosPorDia - pedido.reels), extras: Math.max(0, m.extrasPorDia - pedido.extras) }; if (!quiere.reels && !quiere.extras) return false;
   return a.tx(() => {
     a.guardar('plan', { ...p, pedido: { reels: Math.max(pedido.reels, m.contenidosPorDia), extras: Math.max(pedido.extras, m.extrasPorDia) } });
@@ -56,7 +58,7 @@ function completar(a, ahora) {
 }
 /** Encarga lo que ya toca según la hora. Cada paso se marca junto con sus tareas: un corte no lo repite. */
 function planificar(a, motor, ahora) {
-  const hechos = hechosHoy(a), toca = (k) => !hechos.includes(k) && ahora >= hora(a, k), m = a.ajustes.metas;
+  const hechos = hechosHoy(a), toca = (k) => !hechos.includes(k) && ahora >= hora(a, k), m = metas(a);
   const paso = (laborable(a) ? ['abrir', 'contenido', 'empresas', 'cierre'] : ['contenido']).find( // el contenido sale todos los días; la búsqueda de empresas, solo los de trabajo
     (k) => toca(k) && !(k === 'empresas' && enMarcha(a, BUSCANDO)) && !(k === 'cierre' && (!hechos.includes('empresas') || enMarcha(a, '1'))));
   if (!paso) return hechos.includes('contenido') && completar(a, ahora);
@@ -66,7 +68,7 @@ function planificar(a, motor, ahora) {
       const suyos = clientes(a).filter((x) => x.sigue).length;
       a.decir('directora', `Metas de hoy: ${cta(m.empresasPorDia, 'empresa nueva', 'empresas nuevas')}, ${envios(a) ? cta(envios(a), 'mensaje enviado', 'mensajes enviados') : 'sin envíos por ser domingo o festivo'} y, para tus redes, ${deRedes(m) || 'nada nuevo'}.${c.mensajesEsperan ? ` Tienes ${cta(c.mensajesEsperan, 'mensaje', 'mensajes')} por revisar o enviar.` : ''}${suyos ? ` Hoy ${suyos === 1 ? 'toca 1 seguimiento' : `tocan ${suyos} seguimientos`}.` : ''} El horario está en Plan del día.`);
       a.evento('orden', 'La Directora abre el día con sus metas', { agente: 'directora' });
-      for (const x of equipoDe(a)) if (x.diario && !n(a, "SELECT COUNT(*) n FROM tarea WHERE tipo='encargo' AND agente=? AND estado IN ('pendiente','en_curso')", x.id)) encargarPropio(a, x.id, x.diario, 'directora');
+      if (!a.leer('secundario')) for (const x of equipoDe(a)) if (x.diario && !n(a, "SELECT COUNT(*) n FROM tarea WHERE tipo='encargo' AND agente=? AND estado IN ('pendiente','en_curso')", x.id)) encargarPropio(a, x.id, x.diario, 'directora');
     }
     if (paso === 'empresas') {
       const k = cupo(m.empresasPorDia, c.mensajesEsperan);
@@ -111,7 +113,7 @@ function agenda(a, previstas) {
 }
 /** Lo que muestra la pantalla Plan del día. */
 function estadoPlan(a) {
-  const m = a.ajustes.metas, c = cuentas(a), hechos = hechosHoy(a), citas = a.todos("SELECT c.tipo,c.dia,c.hora,c.titulo,c.empresa_id empresa FROM cita c WHERE c.estado='pendiente' AND c.tipo IN ('seguimiento','reunion') ORDER BY c.dia,c.hora"), hayEmpresas = n(a, 'SELECT COUNT(*) n FROM empresa');
+  const m = metas(a), c = cuentas(a), hechos = hechosHoy(a), citas = a.todos("SELECT c.tipo,c.dia,c.hora,c.titulo,c.empresa_id empresa FROM cita c WHERE c.estado='pendiente' AND c.tipo IN ('seguimiento','reunion') ORDER BY c.dia,c.hora"), hayEmpresas = n(a, 'SELECT COUNT(*) n FROM empresa');
   const buscando = enMarcha(a, BUSCANDO) > 0, escribiendo = enMarcha(a, "tipo IN ('analizar','puntuar','ofertar','redactar') OR (tipo='revisar' AND empresa_id IS NOT NULL)") > 0, grabando = enMarcha(a, "tipo='contenido' OR (tipo='revisar' AND empresa_id IS NULL)") > 0;
   const memoria = memoriaEditorial(a); memoria.uso = { ...memoria.uso }; // copia: mirar los días que vienen no gasta temas
   const cantidades = { reels: m.contenidosPorDia, extras: m.extrasPorDia }, dias = Array.from({ length: 7 }, (_, i) => (i || !hechos.includes('contenido') ? planDelDia(a, sumarDias(a.dia, i), cantidades, memoria) : [])), todas = dias.flat();

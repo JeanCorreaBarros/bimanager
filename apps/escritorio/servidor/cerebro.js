@@ -20,6 +20,7 @@ function vetado(a, { nombre, web, contacto }) {
   if (casos.some((c) => n.includes(c) || dominio(web).replace(/[^a-z0-9]/g, '').includes(c))) return 'ya es cliente';
   if (a.uno('SELECT 1 x FROM empresa WHERE clave=? OR contacto_clave=?', dominio(web), claveContacto(contacto) || '-')) return 'ya está en el embudo';
   if (a.uno('SELECT 1 x FROM exclusion WHERE clave IN (?,?)', dominio(web), claveContacto(contacto) || '-')) return 'pidió no ser contactada';
+  { const j = a.ajeno(dominio(web), claveContacto(contacto)); if (j) return j === 'baja' ? 'pidió no ser contactada' : 'ya la atiende otro computador de la empresa'; }
   return null;
 }
 

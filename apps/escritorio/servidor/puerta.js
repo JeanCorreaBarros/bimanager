@@ -59,8 +59,8 @@ class Puerta {
   async comprobar() {
     if (!this.s) return;
     try {
-      const r = await this.panel.pedir('latido', this.oficina?.senales() || {});
-      Object.assign(this.s, { trabaja: r.trabaja, claude: r.claude, plazo: r.plazo || 0, visto: Date.now(), bloqueada: false, usuario: { ...this.s.usuario, rol: r.rol } }); this.sinRed = false; this.recordar();
+      const r = await this.panel.pedir('latido', { ...this.oficina?.senales(), copia: this.ficha.copiar === true });
+      Object.assign(this.s, { varios: !!r.varios, plan: r.plan || null, trabaja: r.trabaja, claude: r.claude, plazo: r.plazo || 0, visto: Date.now(), bloqueada: false, usuario: { ...this.s.usuario, rol: r.rol } }); this.sinRed = false; this.recordar();
       await this.pasar(); if (this.enlace) await this.enlace.ciclo(r);
     } catch (e) { await this.fallo(e); }
   }
@@ -77,15 +77,16 @@ class Puerta {
   async pasar() {
     if (this.cerrada) return;
     if (!this.s.trabaja || this.s.usuario.rol === 'ver') return this.mostrar('consulta');
-    if (this.ficha.copiar === undefined) return this.mostrar('permiso');
+    // Con varios computadores trabajando, compartir los clientes con el panel es lo que evita escribirles dos veces.
+    if (this.ficha.copiar === undefined || (this.s.varios && !this.ficha.copiar)) return this.mostrar('permiso');
     if (this.oficina) { this.oficina.avisar(); return; }
     const puerta = this, o = this.abrir({
       conCuenta: this.s.claude === 'cuenta',
-      sesion: { salir: () => { setTimeout(() => puerta.enFila(() => puerta.salir()), 50); }, panel: () => puerta.abrirEnlace(`${puerta.panel.url}/e/${encodeURIComponent(puerta.ficha.codigo)}`), propia: () => puerta.s?.claude === 'cuenta', aprender: async (f) => { await puerta.panel.pedir('aprender', f); puerta.enFila(() => puerta.comprobar()).catch(() => {}); }, ver: () => ({ rol: puerta.s?.usuario.rol, empresa: puerta.ficha.empresa, codigo: puerta.ficha.codigo, usuario: puerta.s?.usuario.nombre, sinRed: puerta.sinRed, copiar: puerta.ficha.copiar, aviso: puerta.enlace?.aviso || '', personas: puerta.enlace?.personas || [] }) },
+      sesion: { salir: () => { setTimeout(() => puerta.enFila(() => puerta.salir()), 50); }, panel: () => puerta.abrirEnlace(`${puerta.panel.url}/e/${encodeURIComponent(puerta.ficha.codigo)}`), propia: () => puerta.s?.claude === 'cuenta', salida: async (id) => { await puerta.enlace?.salida(id); }, aprender: async (f) => { await puerta.panel.pedir('aprender', f); puerta.enFila(() => puerta.comprobar()).catch(() => {}); }, ver: () => ({ plan: puerta.s?.plan || null, rol: puerta.s?.usuario.rol, empresa: puerta.ficha.empresa, codigo: puerta.ficha.codigo, usuario: puerta.s?.usuario.nombre, sinRed: puerta.sinRed, copiar: puerta.ficha.copiar, aviso: puerta.enlace?.aviso || '', personas: puerta.enlace?.personas || [] }) },
     });
-    this.urlOficina = await o.escuchar(); this.oficina = o; this.enlace = new Enlace({ panel: this.panel, oficina: o, copiar: this.ficha.copiar }); this.estado = 'abierta'; this.alCambiar(this.url);
+    this.urlOficina = await o.escuchar(); this.oficina = o; o.almacen.guardar('panel:codigo', this.ficha.codigo); this.enlace = new Enlace({ panel: this.panel, oficina: o, copiar: this.ficha.copiar }); this.enlace.varios = !!this.s.varios; this.estado = 'abierta'; this.alCambiar(this.url);
   }
-  ver() { const hay = this.estado === 'permiso' ? guardado(this.datos) : null; return { estado: this.estado, aviso: this.aviso, empresa: this.ficha.empresa || '', codigo: this.ficha.codigo || '', usuario: this.s?.usuario.nombre || '', rol: this.s?.usuario.rol || '', panel: this.panel.url, hay, url: this.oficina ? this.urlOficina : null }; }
+  ver() { const hay = this.estado === 'permiso' ? guardado(this.datos) : null; return { estado: this.estado, varios: !!this.s?.varios, aviso: this.aviso, empresa: this.ficha.empresa || '', codigo: this.ficha.codigo || '', usuario: this.s?.usuario.nombre || '', rol: this.s?.usuario.rol || '', panel: this.panel.url, hay, url: this.oficina ? this.urlOficina : null }; }
 
   async atender(req, res) {
     const json = (c, v) => { res.writeHead(c, { ...SEGURIDAD, 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(v)); };

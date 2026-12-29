@@ -5,15 +5,17 @@ import { disenoApp, guardarFuncion, informes } from '../../../../lib/diseno.js';
 import { Aviso, huella } from '../../../../lib/seguridad.js';
 import { ipDe } from '../../../../lib/sesion.js';
 const t = (max, min = 0) => z.string().trim().min(min).max(max), senal = z.enum(['conectado', 'falta', 'error']).optional(), meta = z.tuple([z.number().int().min(0).max(9999), z.number().int().min(0).max(9999)]).optional();
-const externo = t(80, 1);
+const externo = t(80, 1), base = z.string().regex(/^[0-9a-f]{12}$/), marca = z.string().regex(/^[0-9a-f]{64}$/);
 const FORMAS = {
   entrar: z.object({ codigo: t(20, 1), correo: t(200, 1), clave: z.string().min(1).max(200), marca: t(200, 16), equipo: t(80, 1), tipo: z.enum(['escritorio', 'movil']).default('escritorio') }),
-  latido: z.object({ claude: senal, correo: senal, voz: senal }),
+  latido: z.object({ copia: z.boolean().optional(), claude: senal, correo: senal, voz: senal }),
   diseno: z.object({}), informes: z.object({}),
   aprender: z.object({ clave: t(20, 2), nombre: t(80, 3), para: t(300).default(''), pasos: z.array(z.record(z.string(), z.unknown())).min(1).max(60) }), // el detalle de cada paso lo revisa guardarFuncion
   tomar: z.object({}), aprobadas: z.object({}), salir: z.object({}),
   terminar: z.object({ id: z.union([z.string(), z.number()]).transform(String), estado: z.enum(['hecha', 'fallo']), resultado: t(2000) }),
   enviada: z.object({ externo }),
+  contactos: z.object({ base, lista: z.array(z.object({ huella: marca, baja: z.boolean() })).max(500) }),
+  salida: z.object({ base, externo, huellas: z.array(marca).min(1).max(4), dia: z.iso.date(), limite: z.number().int().min(1).max(1000), cuenta: z.boolean() }),
   oficina: z.object({}), clientes: z.object({ buscar: t(80).default('') }), piezas: z.object({}), ordenes: z.object({}),
   ordenar: z.object({ texto: t(1000, 3) }), cancelar: z.object({ id: t(15, 1) }),
   decidir: z.object({ id: t(15, 1), aprobar: z.boolean(), asunto: t(200).default(''), cuerpo: z.string().max(5000).default(''), leido: z.object({ asunto: z.string().max(5000), cuerpo: z.string().max(6000) }).optional() }),
@@ -34,6 +36,7 @@ const HACER = {
   sincronizar: async (s, d) => { await n.sincronizar(s, d); },
   aprobadas: async (s) => ({ piezas: await n.aprobadas(s), rechazadas: await n.rechazadas(s), esperan: await n.esperan(s) }),
   enviada: async (s, d) => { await n.marcarEnviada(s, d.externo); },
+  contactos: (s, d) => n.contactos(s, d), salida: async (s, d) => { await n.pedirSalida(s, d); },
   salir: async (s) => { await n.salirApp(s); },
 };
 // Lo que puede hacer cualquier sesión, también la del celular. Cada función revisa los permisos de la persona.

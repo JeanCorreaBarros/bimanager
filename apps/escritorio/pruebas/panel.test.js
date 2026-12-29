@@ -12,7 +12,8 @@ async function panelFalso() {
     if (P.cae) return q.socket.destroy(); P.pedidos.push([a, d]); const hasta = new Date(Date.now() + P.horas * 3600e3).toISOString();
     if (a === 'entrar') return d.clave !== 'buena' ? dar(401, { error: 'El ID, el correo o la contraseña no coinciden.' }) : !P.activa ? dar(403, { error: 'Desactivado', bloqueada: true }) : dar(200, { llave: P.llave, empresa: { codigo: d.codigo, nombre: P.nombre, claude: P.claude }, usuario: { nombre: 'Ana', rol: P.rol }, trabaja: P.trabaja, validoHasta: hasta });
     if (q.headers.authorization !== `Bearer ${P.llave}`) return dar(401, { error: 'Vuelve a iniciar sesión.' }); if (!P.activa) return dar(403, { error: 'Desactivado', bloqueada: true });
-    if (a === 'latido') return dar(200, { activa: true, trabaja: P.trabaja, rol: P.rol, claude: P.claude, ordenes: P.orden ? 1 : 0, diseno: P.diseno?.version, validoHasta: hasta }); if (a === 'diseno') return dar(200, P.diseno);
+    if (a === 'latido') return dar(200, { activa: true, trabaja: P.trabaja, varios: P.varios, principal: P.principal, rol: P.rol, claude: P.claude, ordenes: P.orden ? 1 : 0, diseno: P.diseno?.version, validoHasta: hasta }); if (a === 'diseno') return dar(200, P.diseno);
+    if (a === 'contactos') return dar(200, { ajenos: P.ajenos || [] }); if (a === 'salida' && P.salida) return dar(P.salida[0], { error: P.salida[1] });
     if (a === 'tomar') return dar(200, { orden: P.orden }); if (a === 'terminar') P.orden = null;
     if (a === 'aprobadas') return dar(200, { piezas: P.aprobadas, rechazadas: P.rechazadas, esperan: P.esperan }); dar(200, { ok: true });
   });
@@ -121,4 +122,14 @@ test('la oficina y el equipo del panel llegan a la app, y un agente propio solo 
     // Quien sale del equipo deja de tener trabajo.
     await p.oficina.motor.conversar('Otra vez'); P.diseno = { version: 4, oficina: null, agentes: [] }; await p.paso(); assert.equal(a.uno("SELECT COUNT(*) n FROM tarea WHERE tipo='encargo' AND estado='cancelada'").n, 1); assert.equal(equipoDe(a).length, 9);
   } finally { [cerebro.conversar, cerebro.pensar] = antes; } await p.cerrar(); P.cerrar();
+});
+test('con varios computadores no se repiten clientes, la baja se comparte y el panel confirma cada salida', async () => {
+  const P = await panelFalso(), p = await app(P); await p.entrar(ana); const a = p.a(), x = mensaje(a), y = mensaje(a), z = mensaje(a); await p.paso(); const l = P.de('contactos').at(-1).lista; assert.ok(l.length >= 3); assert.ok(l.every((c) => /^[0-9a-f]{64}$/.test(c.huella))); assert.doesNotMatch(JSON.stringify(P.pedidos), /ventas@f/);
+  const h = (id) => a.huella(a.empresa(id).contacto_clave); P.ajenos = [[h(x.e), false], [h(y.e), true]]; await p.paso(); assert.equal(a.empresa(x.e).estado, 'descartada'); assert.equal(pieza(a, x.p).estado, 'rechazada'); assert.equal(a.empresa(y.e).estado, 'excluida'); assert.equal(a.ajeno(a.empresa(y.e).contacto_clave), 'baja');
+  // El panel dice que no: no se aprueba ni sale. Si es por el límite del día, se intenta después.
+  await espera(50); enviados.length = 0; const ok = () => [{ externo: X(a, z.p), clienteExterno: C(a, z.p), tipo: 'mensaje', asunto: 'x', cuerpo: CUERPO, aprobadaPor: 'Ana' }]; P.aprobadas = ok(); P.salida = [429, 'límite']; await p.paso(); assert.equal(enviados.length, 0); assert.equal(pieza(a, z.p).estado, 'por_aprobar'); P.salida = null; await p.paso(); assert.equal(enviados.length, 1); assert.equal(P.de('salida').at(-1).cuenta, true);
+  const w = mensaje(a); P.salida = [409, 'Otro computador ya atiende']; await assert.rejects(p.enlace.salida(w.p), /ya atiende/); P.aprobadas = []; P.salida = null; P.varios = true; P.principal = false; await p.paso(); assert.equal(a.leer('secundario'), true); P.cae = true; await assert.rejects(p.enlace.salida(w.p), /Sin conexión/); p.enlace.varios = false; await p.enlace.salida(w.p); await p.cerrar(); P.cerrar();
+});
+test('con varios computadores hace falta compartir los clientes', async () => {
+  const datos = fs.mkdtempSync(path.join(os.tmpdir(), 'bivoo-puerta-')), a = new Almacen(datos, 'real'); mensaje(a); a.cerrar(); const P = await panelFalso(), p = await app(P, { datos }); await p.entrar(ana); await p.permitir(false); assert.ok(p.oficina); P.varios = true; await p.paso(); assert.equal(p.estado, 'permiso'); assert.ok(!p.oficina); await p.permitir(false); assert.equal(p.estado, 'permiso'); await p.permitir(true); assert.ok(p.oficina); await p.cerrar(); P.cerrar();
 });

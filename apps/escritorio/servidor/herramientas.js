@@ -51,6 +51,7 @@ const ACCIONES = {
     if (!Array.isArray(e.datos) || e.datos.some((d) => !d.campo || !d.valor || (d.valor !== 'sin confirmar' && !d.fuente))) throw new ErrorRegla('Cada dato necesita su fuente.');
     const contacto = claveContacto(e.contacto), clave = claveContacto(e.web) || e.nombre.toLowerCase();
     if (a.uno('SELECT 1 x FROM exclusion WHERE clave IN (?,?)', clave, contacto || '-')) throw new ErrorRegla('Esa empresa está en la lista de exclusión.');
+    if (a.ajeno(clave, contacto)) throw new ErrorRegla('Esa empresa ya la atiende otro computador o pidió la baja.');
     const ya = new Date().toISOString();
     const id = Number(a.hacer('INSERT INTO empresa(clave,nombre,sector,web,canal,contacto,contacto_clave,datos,creada,actualizada) VALUES(?,?,?,?,?,?,?,?,?,?)', clave, e.nombre, e.sector, e.web, e.canal, e.contacto, contacto, JSON.stringify(e.datos), ya, ya).lastInsertRowid);
     a.evento('avance', `Encontrada: ${e.nombre}`, { agente: 'investigador', empresa: id });

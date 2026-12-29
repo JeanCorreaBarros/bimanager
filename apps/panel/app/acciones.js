@@ -3,6 +3,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import * as n from '../lib/negocio.js';
 import * as d from '../lib/diseno.js';
+import * as pl from '../lib/planes.js';
+import { OPCIONES } from '../lib/opciones.js';
 import { guardarSesion, intentar, ip, quien } from '../lib/sesion.js';
 import { enviarEnlace, hayCorreo, resultado } from '../lib/correo.js';
 import { Aviso } from '../lib/seguridad.js';
@@ -26,11 +28,16 @@ export const olvide = async (_, f) => intentar(async () => {
 });
 
 export const crearEmpresa = async (_, f) => intentar(async () => {
-  const d = await n.crearEmpresa(await yo(), { empresa: v(f, 'empresa'), ciudad: v(f, 'ciudad'), nombre: v(f, 'nombre'), correo: v(f, 'correo') });
+  const d = await n.crearEmpresa(await yo(), { empresa: v(f, 'empresa'), ciudad: v(f, 'ciudad'), nombre: v(f, 'nombre'), correo: v(f, 'correo'), plan: v(f, 'plan') });
   return resultado(d, { ok: 'Empresa creada. Este es su ID:', codigo: d.codigo });
 });
 export const estadoEmpresa = async (_, f) => intentar(async () => { await n.cambiarEstado(await yo(), v(f, 'codigo'), v(f, 'activa') === '1'); revalidatePath('/maestro', 'layout'); return { listo: true }; });
 export const reinvitar = async (_, f) => intentar(async () => resultado(await n.reinvitarDueno(await yo(), v(f, 'codigo')), { ok: 'Enlace nuevo creado.' }));
+
+const enMaestro = (fn) => async (_, f) => intentar(async () => { await fn(await yo(), f); revalidatePath('/maestro', 'layout'); return { listo: true }; });
+export const guardarPlan = async (a, f) => enMaestro((u, f) => pl.guardarPlan(u, v(f, 'id') || null, { ...Object.fromEntries(['nombre', 'descripcion', 'equipos', 'usuarios', 'agentes'].map((k) => [k, v(f, k)])), permisos: Object.fromEntries(OPCIONES.map(([k]) => [k, v(f, k) === '1'])) }))(a, f);
+export const borrarPlan = async (a, f) => enMaestro((u, f) => pl.borrarPlan(u, v(f, 'id')))(a, f);
+export const ponerPlan = async (a, f) => enMaestro((u, f) => pl.ponerPlan(u, v(f, 'codigo'), v(f, 'plan')))(a, f);
 
 const enEmpresa = (fn) => async (_, f) => intentar(async () => { const u = await yo(), r = await fn(u, f); revalidatePath(`/e/${u.codigo}`, 'layout'); return r ?? { listo: true }; });
 export const ordenar = async (a, f) => enEmpresa(async (u, f) => { await n.ordenar(u, (v(f, 'para') ? `Para ${v(f, 'para')}: ` : '') + v(f, 'texto')); })(a, f);
@@ -47,4 +54,5 @@ export const invitar = async (a, f) => enEmpresa(async (u, f) => resultado(await
 export const enlaceUsuario = async (a, f) => enEmpresa(async (u, f) => resultado(await n.enlaceUsuario(u, v(f, 'id')), { ok: 'Enlace nuevo creado.' }))(a, f);
 export const quitarUsuario = async (a, f) => enEmpresa((u, f) => n.quitarUsuario(u, v(f, 'id')))(a, f);
 export const ponerATrabajar = async (a, f) => enEmpresa((u, f) => n.ponerATrabajar(u, v(f, 'id')))(a, f);
+export const ponerEnConsulta = async (a, f) => enEmpresa((u, f) => n.ponerEnConsulta(u, v(f, 'id')))(a, f);
 export const desconectar = async (a, f) => enEmpresa((u, f) => n.desconectar(u, v(f, 'id')))(a, f);

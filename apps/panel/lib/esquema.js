@@ -53,7 +53,31 @@ CREATE TABLE IF NOT EXISTS equipo(
 ALTER TABLE equipo ADD COLUMN IF NOT EXISTS tipo text NOT NULL DEFAULT 'escritorio' CHECK (tipo IN ('escritorio','movil'));
 -- El celular mira y decide; los agentes solo trabajan en un computador.
 DO $f$ BEGIN ALTER TABLE equipo ADD CONSTRAINT movil_no_trabaja CHECK (tipo='escritorio' OR NOT trabaja); EXCEPTION WHEN duplicate_object THEN NULL; END $f$;
-CREATE UNIQUE INDEX IF NOT EXISTS un_equipo_trabaja ON equipo(empresa_id) WHERE trabaja;
+-- Cuántos computadores trabajan a la vez lo dice el plan de la empresa. El que lleva más tiempo es el principal.
+DROP INDEX IF EXISTS un_equipo_trabaja;
+ALTER TABLE equipo ADD COLUMN IF NOT EXISTS trabaja_desde timestamptz;
+UPDATE equipo SET trabaja_desde=creado WHERE trabaja AND trabaja_desde IS NULL;
+
+-- Planes que arma el usuario maestro. Los cuatro primeros son una propuesta y se pueden cambiar.
+CREATE TABLE IF NOT EXISTS plan(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), nombre text NOT NULL, descripcion text NOT NULL DEFAULT '', orden int NOT NULL DEFAULT 0,
+  equipos int NOT NULL CHECK (equipos BETWEEN 1 AND 50), usuarios int NOT NULL CHECK (usuarios BETWEEN 1 AND 500), agentes int NOT NULL CHECK (agentes BETWEEN 0 AND 12),
+  permisos jsonb NOT NULL DEFAULT '{}'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS plan_nombre ON plan(lower(nombre));
+INSERT INTO plan(nombre,descripcion,orden,equipos,usuarios,agentes,permisos) SELECT * FROM (VALUES
+  ('Básico','Para empezar con los agentes en un solo computador.',1,1,3,0,'{"carpetas":true,"logo":true,"movil":true}'::jsonb),
+  ('Startup','Para equipos pequeños que ya venden.',2,2,6,2,'{"carpetas":true,"logo":true,"movil":true,"oficina":true,"navegador":true}'::jsonb),
+  ('Pymes','Para empresas con varias personas atendiendo clientes.',3,5,15,6,'{"carpetas":true,"logo":true,"movil":true,"oficina":true,"navegador":true,"whatsapp":true,"ensenar":true}'::jsonb),
+  ('Empresarial','Para empresas con varias sedes o áreas.',4,15,60,12,'{"carpetas":true,"logo":true,"movil":true,"oficina":true,"navegador":true,"whatsapp":true,"ensenar":true}'::jsonb)
+) v WHERE NOT EXISTS (SELECT 1 FROM plan);
+ALTER TABLE empresa ADD COLUMN IF NOT EXISTS plan_id uuid REFERENCES plan(id);
+UPDATE empresa SET plan_id=(SELECT id FROM plan ORDER BY orden,nombre LIMIT 1) WHERE plan_id IS NULL AND NOT propia;
+
+-- Contactos ya tomados, como huellas que no se pueden leer. Así dos computadores no le escriben a la misma empresa y la baja vale para todos.
+CREATE TABLE IF NOT EXISTS contacto(empresa_id uuid NOT NULL REFERENCES empresa(id), huella text NOT NULL, base text NOT NULL, baja boolean NOT NULL DEFAULT false, PRIMARY KEY (empresa_id, huella));
+-- Mensajes que salieron cada día, sumados entre todos los computadores.
+CREATE TABLE IF NOT EXISTS salida(empresa_id uuid NOT NULL REFERENCES empresa(id), externo text NOT NULL, dia date NOT NULL, PRIMARY KEY (empresa_id, externo));
 
 CREATE TABLE IF NOT EXISTS sesion(
   huella text PRIMARY KEY,
@@ -121,6 +145,10 @@ CREATE TABLE IF NOT EXISTS agente(
   estado text NOT NULL CHECK (estado IN ('trabajando','libre','pausa')), tarea text NOT NULL DEFAULT '', avance int CHECK (avance BETWEEN 0 AND 100), orden int NOT NULL DEFAULT 0,
   actualizado timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (empresa_id, clave)
 );
+-- Cada computador que trabaja cuenta lo suyo.
+DO $f$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='agente' AND column_name='equipo_id') THEN
+  DELETE FROM agente; ALTER TABLE agente DROP CONSTRAINT agente_pkey; ALTER TABLE agente ADD COLUMN equipo_id uuid NOT NULL REFERENCES equipo(id) ON DELETE CASCADE; ALTER TABLE agente ADD PRIMARY KEY (equipo_id, clave);
+END IF; END $f$;
 CREATE TABLE IF NOT EXISTS actividad(
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, empresa_id uuid NOT NULL REFERENCES empresa(id), externo text NOT NULL,
   agente text NOT NULL DEFAULT '', texto text NOT NULL, fecha timestamptz NOT NULL, UNIQUE (empresa_id, externo)
@@ -147,6 +175,9 @@ CREATE TABLE IF NOT EXISTS informe(
 CREATE INDEX IF NOT EXISTS informe_reciente ON informe(empresa_id, fecha DESC);
 
 CREATE TABLE IF NOT EXISTS resumen(empresa_id uuid PRIMARY KEY REFERENCES empresa(id), datos jsonb NOT NULL, actualizado timestamptz NOT NULL DEFAULT now());
+DO $f$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='resumen' AND column_name='equipo_id') THEN
+  DELETE FROM resumen; ALTER TABLE resumen DROP CONSTRAINT resumen_pkey; ALTER TABLE resumen ADD COLUMN equipo_id uuid PRIMARY KEY REFERENCES equipo(id) ON DELETE CASCADE;
+END IF; END $f$;
 
 CREATE TABLE IF NOT EXISTS bitacora(
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

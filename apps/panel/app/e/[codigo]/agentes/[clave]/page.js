@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { diseno } from '../../../../../lib/diseno.js';
 import { puede } from '../../../../../lib/permisos.js';
+import { planDe } from '../../../../../lib/planes.js';
 import { deEmpresa } from '../../../../../lib/sesion.js';
 import { quitarAgente } from '../../../../acciones';
 import { Confirmar } from '../../../../cliente';
@@ -8,7 +9,7 @@ import { FormAgente } from '../../../../oficina3d';
 import { Cabecera } from '../../../../ui';
 export const metadata = { title: 'Configurar agente' };
 export default async function P({ params }) {
-  const yo = await deEmpresa(params), { clave } = await params; if (!puede(yo.rol, 'administrar')) notFound(); const { equipo, agentes } = await diseno(yo), a = equipo.find((x) => x.clave === clave); if (!a) notFound();
+  const yo = await deEmpresa(params), { clave } = await params; if (!puede(yo.rol, 'administrar')) notFound(); const [{ equipo, agentes }, plan] = await Promise.all([diseno(yo), planDe(yo.empresa_id)]), a = equipo.find((x) => x.clave === clave); if (!a) notFound();
   const id = <input type="hidden" name="clave" value={clave} />, tocado = agentes.some((x) => x.clave === clave);
-  return <><Cabecera titulo={a.nombre} accion={a.propio ? <Confirmar boton="Quitar agente" titulo={`¿Quitar a ${a.nombre}?`} texto="Deja de trabajar y pierde su puesto. Lo que entregó se conserva." si="Quitar agente" accion={quitarAgente}>{id}</Confirmar> : tocado && <Confirmar boton="Dejar como venía" titulo={`¿Dejar a ${a.nombre} como venía?`} texto="Se borran su nombre, aspecto e indicaciones nuevas." si="Dejar como venía" accion={quitarAgente}>{id}</Confirmar>}>{a.propio ? 'Agente propio de tu empresa.' : 'Es parte del equipo de siempre.'}</Cabecera><FormAgente key={JSON.stringify(a)} a={a} volver={`/e/${yo.codigo}/agentes`} /></>;
+  return <><Cabecera titulo={a.nombre} accion={a.propio ? <Confirmar boton="Quitar agente" titulo={`¿Quitar a ${a.nombre}?`} texto="Deja de trabajar y pierde su puesto. Lo que entregó se conserva." si="Quitar agente" accion={quitarAgente}>{id}</Confirmar> : tocado && <Confirmar boton="Dejar como venía" titulo={`¿Dejar a ${a.nombre} como venía?`} texto="Se borran su nombre, aspecto e indicaciones nuevas." si="Dejar como venía" accion={quitarAgente}>{id}</Confirmar>}>{a.propio ? 'Agente propio de tu empresa.' : 'Es parte del equipo de siempre.'}</Cabecera><FormAgente permisos={plan.permisos} key={JSON.stringify(a)} a={a} volver={`/e/${yo.codigo}/agentes`} /></>;
 }

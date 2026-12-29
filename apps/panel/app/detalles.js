@@ -1,6 +1,6 @@
 // Fichas oscuras que se abren a la derecha de cada lista.
 import { huella } from '../lib/seguridad.js';
-import { cancelarOrden, decidir, desconectar, enlaceUsuario, ponerATrabajar, quitarUsuario } from './acciones';
+import { cancelarOrden, decidir, desconectar, enlaceUsuario, ponerATrabajar, ponerEnConsulta, quitarUsuario } from './acciones';
 import { Confirmar, Formulario, Iniciales, Marca } from './cliente';
 import { Dato, E_ORDEN, E_PIEZA, ESTADOS, hace } from './ui';
 const Titulo = ({ t, sub, marca, de }) => <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-4">{de && <Iniciales de={de} grande />}<div className="min-w-0"><h3 className="text-2xl leading-tight font-normal break-words sm:text-[28px]">{t}</h3>{sub && <p className="mt-1 text-gris">{sub}</p>}</div></div>{marca && <Marca tono={marca[1]}>{marca[0]}</Marca>}</div>;
@@ -36,9 +36,9 @@ export function DeUsuario({ u, yo, manda, rol }) {
   return <><Titulo de={u.nombre} t={u.nombre} sub={u.correo} marca={F_USUARIO(u)} /><dl className="grid gap-3 sm:grid-cols-2"><Dato titulo="Tipo">{rol}</Dato><Dato titulo="Última señal">{u.donde.length ? 'Ahora' : hace(u.visto || u.ultima_entrada)}</Dato></dl>
     {manda && u.id !== yo.id && !u.maestro && <div className="mt-5 flex flex-col gap-3"><Formulario accion={enlaceUsuario} boton="Crear enlace para su contraseña" clase="boton-claro">{id}</Formulario><div><Confirmar boton="Quitar acceso" titulo={`¿Quitar a ${u.nombre}?`} texto="Se cierra su sesión en el panel y en la app. Lo que hizo queda anotado." si="Quitar acceso" accion={quitarUsuario}>{id}</Confirmar></div></div>}</>;
 }
-export function DeEquipo({ k, manda }) {
+export function DeEquipo({ k, manda, reemplaza }) {
   const id = <input type="hidden" name="id" value={k.id} />;
-  return <><Titulo t={k.nombre} sub={k.tipo === 'movil' ? 'Celular' : 'Computador'} marca={F_EQUIPO(k)} /><dl className="grid gap-3 sm:grid-cols-2"><Dato titulo="Quién lo usa">{k.usuario || 'Nadie'}</Dato><Dato titulo="Conexión">{hace(k.visto)}</Dato></dl>
-    {manda && <div className="mt-5 flex flex-wrap items-start gap-2.5">{!k.trabaja && k.conectado && k.tipo === 'escritorio' && <Formulario accion={ponerATrabajar} boton="Que trabaje este">{id}</Formulario>}<Confirmar boton="Desconectar" titulo={`¿Desconectar ${k.nombre}?`} texto="Tendrá que iniciar sesión otra vez. Si estaba trabajando, sus órdenes vuelven a la fila." si="Desconectar" accion={desconectar}>{id}</Confirmar></div>}</>;
+  return <><Titulo t={k.nombre} sub={k.tipo === 'movil' ? 'Celular' : 'Computador'} marca={F_EQUIPO(k)} /><dl className="grid gap-3 sm:grid-cols-2"><Dato titulo="Quién lo usa">{k.usuario || 'Nadie'}</Dato><Dato titulo="Conexión">{hace(k.visto)}</Dato></dl>{k.principal && <p className="mt-3 text-gris">Es el principal: además de buscar clientes, prepara el contenido del día.</p>}
+    {manda && <div className="mt-5 flex flex-wrap items-start gap-2.5">{k.trabaja && <Formulario accion={ponerEnConsulta} boton="Dejar en consulta" clase="boton-claro">{id}</Formulario>}{!k.trabaja && k.conectado && k.tipo === 'escritorio' && <Formulario accion={ponerATrabajar} boton={reemplaza ? 'Que trabaje este en su lugar' : 'Que trabaje este'}>{id}</Formulario>}<Confirmar boton="Desconectar" titulo={`¿Desconectar ${k.nombre}?`} texto="Tendrá que iniciar sesión otra vez. Si estaba trabajando, sus órdenes vuelven a la fila." si="Desconectar" accion={desconectar}>{id}</Confirmar></div>}</>;
 }
-export const F_EQUIPO = (k) => (k.trabaja ? ['Trabaja', 'ok'] : k.conectado ? ['Solo consulta', 'neutro'] : ['Sesión cerrada', 'aviso']);
+export const F_EQUIPO = (k) => (k.trabaja ? [k.principal ? 'Trabaja, principal' : 'Trabaja', 'ok'] : k.conectado ? ['Solo consulta', 'neutro'] : ['Sesión cerrada', 'aviso']);

@@ -1,4 +1,5 @@
 'use strict';
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
@@ -110,7 +111,10 @@ class Almacen {
   mover(id, estado, motivo = null) { this.hacer('UPDATE empresa SET estado=?, motivo=COALESCE(?,motivo), actualizada=? WHERE id=?', estado, motivo, new Date().toISOString(), id); }
   cita(tipo, dia, titulo, empresa = null, hora = null) { this.hacer('INSERT INTO cita(tipo,dia,hora,titulo,empresa_id) VALUES(?,?,?,?,?)', tipo, dia, hora, titulo, empresa); }
 
-  estaExcluido(e) { return !!this.uno('SELECT 1 x FROM exclusion WHERE clave IN (?,?)', e.contacto_clave || '-', claveContacto(e.web) || '-'); }
+  /** Lo que sabe el panel de los otros computadores de la empresa. Llega como huellas: aquí no hay datos de contacto ajenos. */
+  huella(clave) { return crypto.createHash('sha256').update(`${this.leer('panel:codigo') || ''}:${clave}`).digest('hex'); }
+  ajeno(...claves) { const m = this.leer('panel:ajenos'); if (!m) return null; let r = null; for (const c of claves) if (c) { const v = m[this.huella(c)]; if (v === 1) return 'baja'; if (v === 0) r = 'otro'; } return r; }
+  estaExcluido(e) { return !!this.uno('SELECT 1 x FROM exclusion WHERE clave IN (?,?)', e.contacto_clave || '-', claveContacto(e.web) || '-') || this.ajeno(e.contacto_clave, claveContacto(e.web)) === 'baja'; }
   excluir(id, motivo) {
     const e = this.empresa(id);
     for (const clave of new Set([e.contacto_clave, claveContacto(e.web)])) if (clave) this.hacer('INSERT OR IGNORE INTO exclusion VALUES(?,?,?,?)', clave, e.nombre, motivo, this.dia);

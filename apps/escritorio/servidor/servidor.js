@@ -63,7 +63,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
   // El navegador y la carpeta se manejan con los permisos del panel: sin panel no existen.
   const nav = navegador && sesion && a.nombre === 'real' ? new Navegador({ driver: navegador, avisar }) : null, base = carpetaAgentes && (() => a.leer('carpetaAgentes') || carpetaAgentes);
   if (motores.real?.cerebro) { motores.real.cerebro.nav = nav; motores.real.cerebro.carpeta = base; }
-  const conNav = () => { if (!nav) throw new ErrorRegla('El navegador de los agentes necesita la app conectada al panel.'); return nav; }, deEquipo = (x) => { const e = equipoDe(a).find((y) => y.id === x); if (!e) throw new ErrorRegla('Ese agente no existe.'); return e; }, dirige = () => { if (sesion.ver().rol !== 'dueno') throw new ErrorRegla('Solo quien dirige la empresa puede enseñar funciones.', 403); };
+  const conNav = () => { if (!nav) throw new ErrorRegla('El navegador de los agentes necesita la app conectada al panel.'); return nav; }, deEquipo = (x) => { const e = equipoDe(a).find((y) => y.id === x); if (!e) throw new ErrorRegla('Ese agente no existe.'); return e; }, dirige = () => { if (sesion.ver().rol !== 'dueno') throw new ErrorRegla('Solo quien dirige la empresa puede enseñar funciones.', 403); if (a.leer('panel:plan')?.ensenar === false) throw new ErrorRegla('Enseñar funciones no está en el plan de tu empresa.', 403); };
   const soloReal = () => { if (a.nombre !== 'real') throw new ErrorRegla('Solo está en modo real.'); };
   const id = (v) => { const n = Number(v); if (!Number.isSafeInteger(n)) throw new ErrorRegla('Dato no válido.', 400); return n; };
 
@@ -96,7 +96,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
     'POST /api/correo/prueba': (b) => conCorreo().probar(a, b.para, b.plantilla),
     'POST /api/correo/plantilla': (b) => conCorreo().elegir(b.plantilla),
     'POST /api/correo/vista': (b) => conCorreo().vista(a, b),
-    'POST /api/pieza/enviar': (b) => conCorreo().enviar(a, id(b.id), ap.registrarSalida, b.plantilla),
+    'POST /api/pieza/enviar': async (b) => { conCorreo(); await sesion?.salida?.(id(b.id)); return conCorreo().enviar(a, id(b.id), ap.registrarSalida, b.plantilla); },
     'POST /api/pieza/desaprobar': (b) => { soloReal(); ap.desaprobar(a, id(b.id)); },
     'POST /api/empresa/respuesta': (b) => { soloReal(); ap.anotarRespuesta(a, id(b.id), b); },
     'POST /api/empresa/reunion-hecha': (b) => { soloReal(); ap.reunionHecha(a, id(b.id), b.notas); },
@@ -107,7 +107,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
     'POST /api/metas': (b) => { a.guardarAjustes({ ...a.ajustes, metas: b }); a.evento('tuyo', 'Cambiaste tus metas'); },
     'POST /api/copia': () => ({ ruta: a.copiaDeSeguridad() }),
     'POST /api/pieza/guardar': (b) => ap.guardar(a, id(b.id), b),
-    'POST /api/pieza/aprobar': (b) => ap.aprobar(a, id(b.id), b, { confirmo: b.confirmo === true, entregar: () => {} }), // nunca sale nada desde aquí
+    'POST /api/pieza/aprobar': async (b) => { await sesion?.salida?.(id(b.id)); return ap.aprobar(a, id(b.id), b, { confirmo: b.confirmo === true, entregar: () => {} }); }, // nunca sale nada desde aquí
     'POST /api/pieza/rechazar': (b) => ap.rechazar(a, id(b.id)),
     'POST /api/pieza/cambios': (b) => ap.pedirCambios(a, id(b.id), b.nota),
     'POST /api/empresa/nota': (b) => { const t = String(b.texto || '').trim().slice(0, 2000); if (!t) throw new ErrorRegla('Escribe la nota.', 400); a.empresa(id(b.id)); a.hacer('INSERT INTO nota(empresa_id,fecha,texto) VALUES(?,?,?)', b.id, new Date().toISOString(), t); },

@@ -21,3 +21,6 @@ export function Descarga({ codigo }) {
     <div className="grid items-start gap-5 lg:grid-cols-[1.2fr_1fr]"><section className="caja gap-5"><h2 className="text-3xl font-normal">Bi-vooManager para Windows</h2><p className="text-gris">Windows 10 y 11 de 64 bits. Pesa unos 256 MB.</p><div><a className="boton" href={INSTALADOR()}>Descargar instalador</a></div><p className="text-gris">Windows puede avisar que no conoce al editor, porque el instalador todavía no tiene firma digital.</p></section>
       <section className="caja"><h2>Cómo se instala</h2><ol className="flex list-decimal flex-col gap-3 pl-5"><li>Descarga el instalador y ábrelo.</li><li>Escribe el ID de la empresa{codigo ? <>: <b className="text-marca2">{codigo}</b>.</> : '.'}</li><li>Entra con tu correo y tu contraseña.</li><li>Conecta Claude en el computador que hará el trabajo.</li></ol></section></div></>;
 }
+
+/** Aviso de algo que el plan de la empresa no trae. */
+export const FueraDelPlan = ({ plan, children }) => <section className="caja"><h2>No está en tu plan {plan.nombre}</h2><p className="max-w-[65ch] text-gris">{children} Pide a quien administra Bi-vooManager un plan que lo incluya.</p></section>;

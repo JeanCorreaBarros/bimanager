@@ -2,7 +2,7 @@
 // Lleva al panel lo que pasa en la oficina y trae lo que las personas decidieron allí.
 // No aprueba nada por su cuenta: solo cumple la decisión de una persona, con el texto exacto que aprobó.
 const crypto = require('node:crypto'), { ErrorRegla } = require('./reglas'), { estadoPlan } = require('./plan'), { equipoDe } = require('./agentes'), ap = require('./aprobacion');
-const { FORMATOS } = require('./contenido'), { FUERA } = require('./herramientas');
+const { claveContacto } = require('./reglas'), { FORMATOS } = require('./contenido'), { FUERA } = require('./herramientas');
 const corto = (v, n) => String(v ?? '').replace(/\u0000/g, '').trim().slice(0, n).trim(), MAX_TEXTO = 5000, REINTENTO = 5 * 60000;
 const ESTADO = { contactada: 'contactada', seguimiento: 'contactada', reunion: 'con_reunion', propuesta: 'con_reunion', ganada: 'ganada', perdida: 'descartada', descartada: 'descartada', excluida: 'no_contactar' };
 const TITULO = { mensaje: 'Mensaje a', propuesta: 'Propuesta para', demo: 'Muestra para' };
@@ -15,11 +15,12 @@ class Enlace {
   num(id) { return `${this.base}-${id}`; }
   parar() { this.cerrado = true; }
   async ciclo(latido) {
+    if (this.a.leer('secundario') !== (latido.principal === false)) this.a.guardar('secundario', latido.principal === false); if (latido.plan && JSON.stringify(this.a.leer('panel:plan')) !== JSON.stringify(latido.plan)) { this.a.guardar('panel:plan', latido.plan); this.o.avisar(); } this.varios = !!latido.varios;
     const gente = JSON.stringify(latido.personas || []); if (gente !== this.gente) { this.gente = gente; this.personas = latido.personas || []; this.o.avisar(); }
     if (latido.ordenes || !this.revisada) this.orden();
     try { await this.vestir(latido.diseno); } catch (e) { if (this.cerrado) return; if (e.bloqueada || e.vencida || e.sinRed) throw e; console.error('Oficina:', e.message); }
     if (!this.copiar || this.cerrado) return;
-    try { await this.traer(); if (!this.cerrado) await this.llevar(); this.aviso = ''; } catch (e) {
+    try { await this.repartir(); if (this.cerrado) return; await this.traer(); if (!this.cerrado) await this.llevar(); this.aviso = ''; } catch (e) {
       if (this.cerrado) return; if (e.bloqueada || e.vencida || e.sinRed) throw e; // de eso se ocupa el portero
       console.error('Panel:', e.message); this.aviso = 'El panel no recibió los últimos cambios.';
     }
@@ -56,6 +57,27 @@ class Enlace {
   externo(id) { const { v } = this.meta(id); return this.num(v ? `${id}.${v}` : id); }
   mia(externo) { return String(externo).startsWith(`${this.base}-`); }
   local(externo) { if (!this.mia(externo)) return {}; const [id, v = 0] = String(externo).slice(this.base.length + 1).split('.').map(Number), p = Number.isSafeInteger(id) && this.a.uno('SELECT * FROM pieza WHERE id=?', id), m = p && this.meta(id); return p && m.v === v ? { p, m } : {}; }
+  huellas(e) { return [...new Set([e.contacto_clave, claveContacto(e.web), e.clave])].filter(Boolean).map((c) => this.a.huella(c)); }
+  /** Avisa qué empresas atiende este computador y trae las que atienden los otros o pidieron la baja. */
+  async repartir() {
+    const { a } = this, todas = a.todos('SELECT id,nombre,estado,clave,contacto_clave,web FROM empresa ORDER BY id'), lista = [], hay = (this.dichas ||= new Map());
+    for (const e of todas) for (const huella of this.huellas(e)) { const baja = e.estado === 'excluida'; if (hay.get(huella) !== baja) lista.push({ huella, baja }); }
+    let ajenos = null; for (let i = 0; !i || i < lista.length; i += 500) { const l = lista.slice(i, i + 500); ({ ajenos } = await this.panel.pedir('contactos', { base: this.base, lista: l })); if (this.cerrado) return; for (const x of l) hay.set(x.huella, x.baja); }
+    const m = Object.fromEntries((ajenos || []).map(([k, baja]) => [k, baja ? 1 : 0])); if (JSON.stringify(m) !== JSON.stringify(a.leer('panel:ajenos') || {})) a.guardar('panel:ajenos', m);
+    for (const e of todas) {
+      if (FUERA.includes(e.estado) && e.estado !== 'descartada' && e.estado !== 'perdida') continue; const v = this.huellas(e).map((k) => m[k]);
+      if (v.includes(1)) a.tx(() => a.excluir(e.id, 'Pidió que no se le escriba más'));
+      else if (v.includes(0) && !FUERA.includes(e.estado) && !a.uno("SELECT 1 x FROM pieza WHERE empresa_id=? AND tipo='mensaje' AND estado IN ('enviada','enviando')", e.id)) a.tx(() => { a.cancelarTrabajo(e.id); a.mover(e.id, 'descartada', 'La atiende otro computador de la empresa'); a.evento('sistema', `${e.nombre} ya la atiende otro computador`, { empresa: e.id }); });
+    }
+  }
+  /** Antes de aprobar o enviar un mensaje, el panel confirma que ningún otro computador ya le escribió y que queda cupo hoy. */
+  async salida(id) {
+    if (!this.copiar) return; const { a } = this, p = a.uno('SELECT * FROM pieza WHERE id=?', id); if (!p?.empresa_id || !['mensaje', 'propuesta'].includes(p.tipo)) return;
+    try { await this.panel.pedir('salida', { base: this.base, externo: this.num(p.id), huellas: this.huellas(a.empresa(p.empresa_id)), dia: a.dia, limite: a.ajustes.limites.contactosPorDia, cuenta: p.tipo === 'mensaje' }); } catch (e) {
+      if (e.sinRed && !this.varios) return; // trabaja solo: valen los límites de este computador
+      const r = new ErrorRegla(e.sinRed ? 'Sin conexión con el panel no se puede comprobar si otro computador ya le escribió. Inténtalo en un momento.' : e.message, e.codigo || 409); r.luego = !!e.sinRed || e.codigo === 429 || !!e.bloqueada || !!e.vencida; throw r;
+    }
+  }
   async traer() {
     const { a } = this, r = await this.panel.pedir('aprobadas'); if (this.cerrado) return; this.retirar = [];
     for (const x of r.piezas) {
@@ -79,8 +101,8 @@ class Enlace {
   async aplicar(p, m, x) {
     const { a } = this, e = p.empresa_id && a.empresa(p.empresa_id);
     if (p.tipo === 'mensaje' && (ap.enviadosHoy(a) >= a.ajustes.limites.contactosPorDia || a.uno("SELECT 1 x FROM pieza WHERE empresa_id=? AND tipo='mensaje' AND dia_salida=?", p.empresa_id, a.dia))) return; // sigue mañana
-    try { a.tx(() => { ap.aprobar(a, p.id, { asunto: p.asunto == null ? undefined : x.asunto, cuerpo: x.cuerpo }, { entregar: () => {} }); this.poner(p.id, { v: m.v, hecho: true }); a.evento('tuyo', `${corto(x.aprobadaPor, 80) || 'Alguien'} lo aprobó desde el panel`, { empresa: p.empresa_id }); }); } catch (err) {
-      if (!(err instanceof ErrorRegla)) throw err;
+    try { if (e) await this.salida(p.id); if (this.cerrado) return; a.tx(() => { ap.aprobar(a, p.id, { asunto: p.asunto == null ? undefined : x.asunto, cuerpo: x.cuerpo }, { entregar: () => {} }); this.poner(p.id, { v: m.v, hecho: true }); a.evento('tuyo', `${corto(x.aprobadaPor, 80) || 'Alguien'} lo aprobó desde el panel`, { empresa: p.empresa_id }); }); } catch (err) {
+      if (!(err instanceof ErrorRegla)) throw err; if (err.luego) return; // se intenta más tarde
       a.tx(() => { this.poner(p.id, { v: m.v + 1, hecho: false }); a.evento('fallo', `No se aplicó una aprobación del panel: ${err.message}`, { empresa: p.empresa_id }); a.decir('directora', `Aprobaron en el panel ${e ? `el texto para ${e.nombre}` : p.asunto}, pero no salió. ${err.message} Revísalo en Por aprobar.`); }); return;
     }
     // Un solo intento de envío. Si falla, queda en «Listos para que los envíes».
