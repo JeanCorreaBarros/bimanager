@@ -5,6 +5,8 @@ import * as n from '../lib/negocio.js';
 import * as d from '../lib/diseno.js';
 import * as pl from '../lib/planes.js';
 import * as ch from '../lib/chat.js';
+import * as doc from '../lib/documentos.js';
+import * as tr from '../lib/trabajo.js';
 import { OPCIONES } from '../lib/opciones.js';
 import { guardarSesion, intentar, ip, quien } from '../lib/sesion.js';
 import { enviarEnlace, hayCorreo, resultado } from '../lib/correo.js';
@@ -52,6 +54,8 @@ export const olvidarFuncion = async (a, f) => enEmpresa((u, f) => d.olvidarFunci
 export const guardarLogo = async (a, f) => enEmpresa(async (u, f) => { if (!v(f, 'imagen') && f.has('elegir')) throw new Aviso('Elige una imagen.'); await d.guardarLogo(u, v(f, 'imagen')); return { ok: v(f, 'imagen') ? 'Logo guardado. La app lo recibe en menos de un minuto.' : 'Logo quitado.' }; })(a, f);
 export const guardarAgente = async (a, f) => enEmpresa(async (u, f) => { const r = await d.guardarAgente(u, v(f, 'clave') || null, { tipo: v(f, 'tipo') || undefined, ...Object.fromEntries(['nombre', 'oficio', 'instrucciones', 'color', 'figura', 'accesorio', 'diario'].map((k) => [k, v(f, k).replace(/\r\n/g, '\n')])), web: v(f, 'web') === '1', carpeta: v(f, 'carpeta') === '1', whatsapp: v(f, 'whatsapp') === '1', enlaces: lista(v(f, 'enlaces')) }); return { listo: true, clave: r.clave, chat: v(f, 'tipo') === 'chat' }; })(a, f);
 export const guardarChat = async (a, f) => enEmpresa(async (u, f) => { await ch.guardarChat(u, v(f, 'clave'), { ...Object.fromEntries(['titulo', 'saludo', 'color', 'lado', 'sabe'].map((k) => [k, v(f, k).replace(/\r\n/g, '\n')])), pedirNombre: v(f, 'pedirNombre') === '1', sitios: v(f, 'sitios').split(/[\n,]/), rapidas: lista(v(f, 'rapidas')) }, v(f, 'activo') === '1'); return { ok: 'Chat guardado. Los cambios ya se ven donde lo instalaste.' }; })(a, f);
+export const guardarDocumento = async (a, f) => enEmpresa(async (u, f) => { const x = f.get('archivo'); if (!x || typeof x === 'string' || !x.size) throw new Aviso('Elige un documento.'); if (x.size > 5e6) throw new Aviso('El documento puede pesar hasta 5 MB.'); const r = await doc.guardarDocumento(u, v(f, 'clave'), x.name, Buffer.from(await x.arrayBuffer())); return { ok: r.cambio ? 'Documento actualizado.' : 'Documento guardado. El agente ya lo puede consultar.' }; })(a, f);
+export const quitarDocumento = async (a, f) => enEmpresa((u, f) => doc.quitarDocumento(u, v(f, 'id')))(a, f);
 export const renovarId = async (a, f) => enEmpresa((u, f) => ch.renovarId(u, v(f, 'clave')))(a, f);
 export const responderChat = async (a, f) => enEmpresa((u, f) => ch.responderChat(u, v(f, 'id'), v(f, 'texto'), v(f, 'hasta')))(a, f);
 export const cerrarChat = async (a, f) => enEmpresa((u, f) => ch.cerrarChat(u, v(f, 'id')))(a, f);
@@ -62,5 +66,7 @@ export const enlaceUsuario = async (a, f) => enEmpresa(async (u, f) => resultado
 export const quitarUsuario = async (a, f) => enEmpresa((u, f) => n.quitarUsuario(u, v(f, 'id')))(a, f);
 export const ponerATrabajar = async (a, f) => enEmpresa((u, f) => n.ponerATrabajar(u, v(f, 'id')))(a, f);
 export const ponerEnConsulta = async (a, f) => enEmpresa((u, f) => n.ponerEnConsulta(u, v(f, 'id')))(a, f);
+export const guardarMetas = async (a, f) => enEmpresa(async (u, f) => { const plan = v(f, 'plan'); await tr.guardarMetas(u, { plan, metas: { ...Object.fromEntries(['empresasPorDia', 'mensajesPorDia', 'contenidosPorDia', 'extrasPorDia', 'reunionesPorSemana', 'clientesPorMes', 'inicio'].map((k) => [k, v(f, k)])), finDeSemana: v(f, 'finDeSemana') === '1' } }); return { ok: 'Guardado. Las apps lo reciben en menos de un minuto.' }; })(a, f);
+export const guardarIa = async (a, f) => enEmpresa(async (u, f) => { await tr.guardarIa(u, { ia: v(f, 'ia'), clave: v(f, 'clave') }); return { ok: 'Guardado. Los computadores lo reciben en menos de un minuto.' }; })(a, f);
 export const guardarOpciones = async (a, f) => enEmpresa(async (u, f) => { await pl.guardarOpciones(u, Object.fromEntries(OPCIONES.filter(([k]) => v(f, `${k}.hay`)).map(([k]) => [k, Object.fromEntries(['activa', 'escritorio', 'movil'].map((c) => [c, v(f, `${k}.${c}`) === '1']))]))); return { ok: 'Guardado. Las apps lo reciben en menos de un minuto.' }; })(a, f);
 export const desconectar = async (a, f) => enEmpresa((u, f) => n.desconectar(u, v(f, 'id')))(a, f);

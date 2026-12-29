@@ -22,6 +22,14 @@ test('al abrir se borra solo la demo', () => {
   for (const f of deja) assert.ok(fs.existsSync(path.join(d, f)), f); for (const f of quita) assert.ok(!fs.existsSync(path.join(d, f)), f); assert.ok(fs.existsSync(path.join(d, 'real.sqlite')));
 });
 
+test('la app sabe si el computador puede imitar la voz, y si no puede usa la rápida', async () => {
+  const { juzgar, narrar } = require('../servidor/voz'); assert.equal(juzgar({ instalada: true, memoria: 7.3, tarjeta: 4 }).clonar, true); const poco = juzgar({ instalada: true, memoria: 3.8, tarjeta: 0 }); assert.equal(poco.clonar, false); assert.match(poco.falta.join(' y '), /4 GB de memoria.*NVIDIA/); assert.deepEqual([juzgar({ instalada: false, memoria: 16, tarjeta: 8 }).clonar, juzgar({ instalada: false, memoria: 16, tarjeta: 8 }).aguanta], [false, true]);
+  await assert.rejects(narrar({ voz: 'latina', textos: ['Sin voz en español'] }, undefined, { equipo: { clonar: false }, voz: '' }), /no tiene una voz en español/);
+});
+test('las voces de Windows hablan y un texto raro no ejecuta nada', { skip: process.platform !== 'win32' }, async (t) => {
+  const { revisarEquipo, rapida } = require('../servidor/voz'), e = await revisarEquipo(path.join(os.tmpdir(), 'no-hay')); assert.equal(e.clonar, false); if (!e.voces.length) return t.skip('este Windows no trae voz en español');
+  const [a, b] = await rapida(['¿Alguna vez vendiste algo que ya no tenías?', '"; exit 9; $(Get-Date) \`n ñandú'], e.voces[0].nombre); for (const x of [a, b]) { const w = Buffer.from(x, 'base64'); assert.equal(w.toString('latin1', 0, 4), 'RIFF'); assert.ok(w.length > 20000); } await assert.rejects(rapida(['a'], 'No existe'), /ya no está/);
+});
 test('la voz recibe el texto como dato, valida y reutiliza lo ya hablado', async () => {
   const { narrar, latina, miVoz } = require('../servidor/voz'), vistos = [], motor = async (t) => { vistos.push(t); return t.map((x) => 'UklG' + x.length); };
   const r = await narrar({ voz: 'latina', textos: ['Hola a todos', 'Hola a todos', 'Chao'] }, motor); assert.equal(r.audios.length, 3); assert.deepEqual(vistos, [['Hola a todos', 'Hola a todos', 'Chao']]); await narrar({ voz: 'latina', textos: ['Hola a todos', 'Hola a todos', 'Chao'] }, motor); assert.equal(vistos.length, 1);

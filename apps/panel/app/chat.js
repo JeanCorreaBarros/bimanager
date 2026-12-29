@@ -1,8 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
-import { borrarConversacion, cerrarChat, guardarChat, responderChat } from './acciones';
+import { FileText, Plus } from 'lucide-react';
+import { guardarDocumento, quitarDocumento, borrarConversacion, cerrarChat, guardarChat, responderChat } from './acciones';
 import { Campo, Confirmar, Copiar, Formulario } from './cliente';
 const hora = (f) => new Date(f).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' });
 export function DeChat({ c, agente, manda, dueno }) {
@@ -23,6 +23,13 @@ export function FormChat({ clave, c, activo, volver }) {
     <label className="flex items-center gap-3"><input type="checkbox" name="pedirNombre" value="1" defaultChecked={c.pedirNombre} className="size-5 shrink-0 accent-marca" /><span className="font-bold">Preguntar el nombre (opcional para quien escribe)</span></label>
     <label className="flex flex-col gap-1.5"><span className="font-bold">Sitios donde se puede instalar</span><textarea className="campo" name="sitios" rows={3} defaultValue={c.sitios.join('\n')} placeholder={'https://tuempresa.com\nhttps://www.tuempresa.com'} /><span className="text-sm text-gris">Uno por línea, con y sin www si usas los dos. El chat no aparece en ningún otro sitio.</span></label>
     <p className="text-gris">Su nombre, aspecto e indicaciones se cambian en <Link className="enlace" href={`${volver}/agentes/${clave}`}>su ficha de agente</Link>.</p></Formulario></section>;
+}
+const kb = (n) => `${n.toLocaleString('es-CO')} letras`;
+/** Documentos que consulta el agente antes de responder. */
+export function Documentos({ clave, l }) {
+  return <section className="caja"><div><h2 className="text-2xl">Documentos</h2><p className="mt-1 max-w-[70ch] text-gris">Sube tu lista de precios, catálogo, políticas o preguntas frecuentes. Para cada pregunta, el agente busca las partes que sirven y responde solo con eso.</p></div>
+    {l.length > 0 && <ul className="flex flex-col">{l.map((d) => <li key={d.id} className="flex flex-wrap items-center gap-3 border-b border-linea py-3 last:border-0"><FileText size={22} aria-hidden="true" className="shrink-0 text-marca" /><span className="min-w-0 flex-1"><b className="block break-words">{d.nombre}</b><span className="text-sm text-gris">{kb(d.letras)}</span></span><Confirmar boton="Quitar" titulo={`¿Quitar ${d.nombre}?`} texto="El agente deja de consultarlo. Para usarlo otra vez tendrás que subirlo de nuevo." si="Quitar documento" accion={quitarDocumento}><input type="hidden" name="id" value={d.id} /></Confirmar></li>)}</ul>}
+    <Formulario accion={guardarDocumento} boton="Subir documento" esperando="Leyendo…"><input type="hidden" name="clave" value={clave} /><label className="flex flex-col gap-1.5"><span className="font-bold">Documento</span><input type="file" name="archivo" required accept=".pdf,.docx,.txt,.md,.csv" className="campo file:mr-3 file:min-h-8 file:rounded-full file:border-0 file:bg-lila2 file:px-4 file:font-bold" /><span className="text-sm text-gris">PDF, Word o texto, hasta 5 MB. Si subes otro con el mismo nombre, reemplaza al anterior. No subas claves ni datos privados de clientes: este chat le responde a cualquiera.</span></label></Formulario></section>;
 }
 const Codigo = ({ children }) => <div className="flex min-w-0 flex-col items-start gap-2"><pre className="w-full overflow-x-auto rounded-[14px] bg-papel p-4 text-sm">{children}</pre><Copiar texto={children}>Copiar</Copiar></div>;
 /** Manual de instalación, ya escrito con el ID y la dirección de este chat. */

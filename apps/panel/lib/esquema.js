@@ -72,6 +72,9 @@ INSERT INTO plan(nombre,descripcion,orden,equipos,usuarios,agentes,permisos) SEL
   ('Empresarial','Para empresas con varias sedes o áreas.',4,15,60,12,'{"carpetas":true,"logo":true,"movil":true,"oficina":true,"navegador":true,"whatsapp":true,"ensenar":true}'::jsonb)
 ) v WHERE NOT EXISTS (SELECT 1 FROM plan);
 ALTER TABLE empresa ADD COLUMN IF NOT EXISTS plan_id uuid REFERENCES plan(id);
+-- trabajo: quién define el plan del día y qué clave de IA se usa. ia_clave va cifrada; la empresa dueña del sistema nunca tiene una.
+ALTER TABLE empresa ADD COLUMN IF NOT EXISTS trabajo jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE empresa ADD COLUMN IF NOT EXISTS ia_clave text CONSTRAINT propia_sin_clave CHECK (ia_clave IS NULL OR NOT propia);
 UPDATE empresa SET plan_id=(SELECT id FROM plan ORDER BY orden,nombre LIMIT 1) WHERE plan_id IS NULL AND NOT propia;
 
 -- Las opciones que llegaron después: los planes que ya existían las reciben una sola vez.
@@ -193,6 +196,10 @@ CREATE INDEX IF NOT EXISTS consumo_tarea_fecha ON consumo_tarea(empresa_id, fech
 
 -- Agentes de chat para la web, tienda o app de la empresa. El id es público; lo que escribe cada visitante se abre solo con su llave.
 CREATE TABLE IF NOT EXISTS chat(id text PRIMARY KEY, empresa_id uuid NOT NULL REFERENCES empresa(id), clave text NOT NULL, activo boolean NOT NULL DEFAULT false, config jsonb NOT NULL DEFAULT '{}', creado timestamptz NOT NULL DEFAULT now(), UNIQUE (empresa_id, clave));
+-- Documentos que consulta cada chat: solo su texto, en trozos.
+CREATE TABLE IF NOT EXISTS documento(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), empresa_id uuid NOT NULL REFERENCES empresa(id), clave text NOT NULL, nombre text NOT NULL, letras int NOT NULL, creado timestamptz NOT NULL DEFAULT now(), UNIQUE (empresa_id, clave, nombre), FOREIGN KEY (empresa_id, clave) REFERENCES chat(empresa_id, clave) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS documento_trozo(documento_id uuid NOT NULL REFERENCES documento(id) ON DELETE CASCADE, n int NOT NULL, texto text NOT NULL, busca tsvector NOT NULL, PRIMARY KEY (documento_id, n));
+CREATE INDEX IF NOT EXISTS documento_trozo_busca ON documento_trozo USING gin(busca);
 CREATE TABLE IF NOT EXISTS conversacion(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), chat_id text NOT NULL REFERENCES chat(id) ON DELETE CASCADE, empresa_id uuid NOT NULL REFERENCES empresa(id), huella text NOT NULL UNIQUE, nombre text NOT NULL DEFAULT '', sitio text NOT NULL DEFAULT '', creada timestamptz NOT NULL DEFAULT now(), ultimo timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS conversacion_empresa ON conversacion(empresa_id, ultimo DESC);
 CREATE TABLE IF NOT EXISTS chat_mensaje(

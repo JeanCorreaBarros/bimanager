@@ -30,12 +30,12 @@ class Navegador {
       grabando: g && { agente: g.agente, nombre: g.nombre, para: g.para, lista: g.lista, pasos: g.pasos, conCarpeta: g.conCarpeta, carpeta: g.carpeta }, borrador: this.borrador };
   }
   libre() { if (this.trabajo) throw new ErrorRegla('Un agente está usando el navegador. Espera a que termine o detenlo.'); }
-  async abrir(url) { this.libre(); if (!publica(url)) throw new ErrorRegla('Escribe una dirección que empiece por https://'); this.d.limitar(null); await this.d.abrir(url); const g = this.grabando; if (g && !g.lista && g.pasos.length < 60) g.pasos.push({ tipo: 'ir', nombre: url.slice(0, 200), ejemplo: '', nota: '', sitio: anfitrion(url) }); this.avisar(); }
+  async abrir(url) { this.libre(); if (!publica(url)) throw new ErrorRegla('Escribe una dirección que empiece por https://'); this.d.limitar(null); await this.entrarA(url); const g = this.grabando; if (g && !g.lista && g.pasos.length < 60) g.pasos.push({ tipo: 'ir', nombre: url.slice(0, 200), ejemplo: '', nota: '', sitio: anfitrion(url) }); this.avisar(); }
 
   /* ---------- Enseñar ---------- */
   async ensenar({ agente, nombre, para, url, conCarpeta = false }) {
     this.libre(); nombre = corto(nombre, 80); if (nombre.length < 3) throw new ErrorRegla('Ponle un nombre a la función.'); if (!publica(url)) throw new ErrorRegla('Elige en qué enlace empieza.');
-    this.d.limitar(null); await this.d.abrir(url); this.grabando = { agente, nombre, para: corto(para, 300), url, conCarpeta: !!(conCarpeta && this.base), carpeta: '', lista: false, pasos: [{ tipo: 'ir', nombre: url.slice(0, 200), ejemplo: '', nota: '' }] }; this.nota = ''; this.d.grabar(true);
+    this.d.limitar(null); await this.entrarA(url); this.grabando = { agente, nombre, para: corto(para, 300), url, conCarpeta: !!(conCarpeta && this.base), carpeta: '', lista: false, pasos: [{ tipo: 'ir', nombre: url.slice(0, 200), ejemplo: '', nota: '' }] }; this.nota = ''; this.d.grabar(true);
     if (this.grabando.conCarpeta) { this.d.destino = (n) => carpetas.sitioPara(this.base(), this.grabando?.carpeta, n); this.d.alBajar = (r, mal) => { if (r) this.guardado(path.relative(this.base(), r)); else { this.nota = mal; this.avisar(); } }; await this.d.vigilar(true); this.d.alElegir((nodo) => this.elegirArchivo(nodo).catch((e) => { this.nota = e.message; this.avisar(); })); } this.avisar();
   }
   sumar(x) { const g = this.grabando; if (g && !g.lista && g.pasos.length < 60) g.pasos.push({ ejemplo: '', nota: '', sitio: anfitrion(this.d.url()), ...x }); this.nota = ''; this.avisar(); }
@@ -52,7 +52,7 @@ class Navegador {
   dejarDeGrabar() { this.d.grabar(false); this.d.destino = null; this.d.alBajar = null; if (this.pide?.tipo === 'archivo') this.pide.fin(false); if (this.grabando?.conCarpeta) this.d.vigilar(false).catch(() => {}); this.nota = ''; }
   /** Cada clic y cada campo que usa la persona es un paso. Lo secreto ni siquiera llega hasta aquí. */
   anotar(x) {
-    const g = this.grabando; if (!g || g.lista || g.pasos.length >= 60 || !['pulsar', 'escribir', 'elegir'].includes(x?.tipo)) return;
+    const g = this.grabando; if (!g || g.lista || g.pasos.length >= 60 || !['pulsar', 'escribir', 'elegir'].includes(x?.tipo) || soloPersona(x.url)) return; // iniciar sesión es de la persona: no es parte del proceso
     const s = { tipo: x.tipo, nombre: corto(x.nombre, 120) || 'Sin nombre', ejemplo: x.secreto ? '' : corto(x.texto, 120), nota: x.secreto ? 'Este dato lo escribe la persona.' : '', sitio: anfitrion(x.url) }, u = g.pasos.at(-1);
     if (u.tipo === s.tipo && u.nombre === s.nombre && s.tipo !== 'pulsar') g.pasos[g.pasos.length - 1] = s; else g.pasos.push(s); this.avisar();
   }

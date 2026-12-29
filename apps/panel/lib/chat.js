@@ -5,6 +5,7 @@ import { q, tx, uno } from './db.js';
 import { Aviso, huella, llave } from './seguridad.js';
 import { anotar, contar, exigir } from './negocio.js';
 import { exigirPlan, planDe, usa } from './planes.js';
+import { buscarEnDocumentos } from './documentos.js';
 import { equipoCon } from '../public/oficina/modelo.js';
 const t = (max, min = 0) => z.string().trim().min(min).max(max);
 /** Solo el origen: https, o localhost para que un programador lo pruebe. */
@@ -77,7 +78,9 @@ export const tomarChat = (s) => tx(async (x) => {
   await x("UPDATE chat_mensaje m SET estado='espera',equipo_id=NULL FROM conversacion c WHERE c.id=m.conversacion_id AND c.empresa_id=$1 AND m.estado='pensando' AND m.actualizado<now()-interval '10 minutes'", [s.empresa_id]);
   const [c] = await x("SELECT c.id,c.nombre,h.clave,h.config FROM conversacion c JOIN chat h ON h.id=c.chat_id WHERE c.empresa_id=$1 AND EXISTS(SELECT 1 FROM chat_mensaje m WHERE m.conversacion_id=c.id AND m.estado='espera') AND NOT EXISTS(SELECT 1 FROM chat_mensaje m WHERE m.conversacion_id=c.id AND m.estado='pensando') ORDER BY c.ultimo LIMIT 1 FOR UPDATE OF c SKIP LOCKED", [s.empresa_id]); if (!c) return null;
   await x("UPDATE chat_mensaje SET estado='pensando',equipo_id=$2,actualizado=now() WHERE conversacion_id=$1 AND estado='espera'", [c.id, s.equipo_id]);
-  return { id: c.id, clave: c.clave, visitante: c.nombre, sabe: c.config.sabe || '', mensajes: (await x("SELECT de,texto FROM (SELECT id,de,texto FROM chat_mensaje WHERE conversacion_id=$1 AND (de='visita' OR estado='enviado') ORDER BY id DESC LIMIT 20) z ORDER BY id", [c.id])) };
+  const mensajes = await x("SELECT de,texto FROM (SELECT id,de,texto FROM chat_mensaje WHERE conversacion_id=$1 AND (de='visita' OR estado='enviado') ORDER BY id DESC LIMIT 20) z ORDER BY id", [c.id]);
+  const doc = await buscarEnDocumentos(s.empresa_id, c.clave, mensajes.filter((m) => m.de === 'visita').slice(-3).map((m) => m.texto).join(' '), x), sabe = [c.config.sabe, doc && `De los documentos de la empresa:\n${doc}`].filter(Boolean).join('\n\n');
+  return { id: c.id, clave: c.clave, visitante: c.nombre, sabe, mensajes };
 });
 /** Guarda el borrador. Nunca lo envía. Si la persona ya respondió o llegó algo nuevo, el borrador no sirve y se descarta. */
 export const borradorChat = (s, { id, texto, falta }) => tx(async (x) => {

@@ -20,6 +20,7 @@ En el lugar donde administras tu dominio, crea un registro **A** con el nombre `
    DATABASE_URL=la dirección interna del paso 2
    PANEL_URL=https://panel.bi-voo.com
    CODIGO_INICIAL=un texto secreto tuyo de 16 caracteres o más
+   CLAVE_SECRETA=otro texto secreto tuyo, de 32 caracteres o más. Cifra las claves de IA de las empresas; no lo cambies después
    HORAS_SIN_INTERNET=24
    ```
 

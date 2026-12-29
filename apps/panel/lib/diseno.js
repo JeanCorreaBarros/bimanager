@@ -81,6 +81,20 @@ export function guardarAgente(yo, cual, datos) {
     return { clave: c, agentes: d.agentes.some((x) => x.clave === c) ? d.agentes.map((x) => (x.clave === c ? a : x)) : [...d.agentes, a], oficina: d.oficina || oficinaBase() };
   });
 }
+const SITIO = z.object({ url: z.string().trim().max(300).refine(enlaceValido), que: t(300, 3) });
+/** Da un sitio a varios agentes de una vez. antes: el sitio que se está editando. Sin agentes, el sitio se quita. */
+export function guardarSitio(yo, { url, que, claves = [], antes = null }) {
+  exigir(yo, 'administrar'); const r = SITIO.safeParse({ url, que }); if (!r.success) throw new Aviso(CAMPOS.enlaces); const nuevo = r.data, es = (a, b) => !!b && a.url === b.url && a.que === b.que;
+  return cambiar(yo, null, claves.length ? `Dio acceso a ${new URL(nuevo.url).hostname}` : `Quitó el acceso a ${new URL(nuevo.url).hostname}`, (d, _x, plan) => {
+    exigirPlan(plan, 'navegador'); const equipo = equipoCon(d.agentes), agentes = [...d.agentes]; if (claves.some((c) => !equipo.some((a) => a.clave === c))) throw new Aviso('Ese agente no existe.', 404);
+    for (const a of equipo) {
+      const tenia = a.enlaces || [], i = tenia.findIndex((e) => es(e, antes)), pide = claves.includes(a.clave), resto = tenia.filter((e, k) => k !== i && !(pide && e.url === nuevo.url)), l = pide ? resto.toSpliced(i < 0 ? resto.length : Math.min(i, resto.length), 0, nuevo) : resto;
+      if (JSON.stringify(l) === JSON.stringify(tenia)) continue; if (l.length > 10) throw new Aviso(`${a.nombre} ya tiene 10 enlaces. Quítale uno primero.`);
+      const k = agentes.findIndex((x) => x.clave === a.clave); if (k >= 0) agentes[k] = { ...agentes[k], enlaces: l }; else { const { nombre, oficio, instrucciones = '', color, figura, accesorio } = a; agentes.push({ clave: a.clave, nombre, oficio, instrucciones, color, figura, accesorio, carpeta: false, whatsapp: false, enlaces: l }); }
+    }
+    return { agentes, oficina: d.oficina || oficinaBase() };
+  });
+}
 /** Quita un agente propio, o deja uno de los nueve como venía. */
 export function quitarAgente(yo, c) {
   return cambiar(yo, null, deBase(c) ? `Dejó a ${deBase(c).nombre} como venía` : 'Quitó un agente', async (d, x) => { if (!d.agentes.some((a) => a.clave === c)) throw new Aviso('Ese agente no existe o no tiene cambios.', 404); await x('DELETE FROM funcion WHERE empresa_id=$1 AND clave=$2', [yo.empresa_id, c]); await x('DELETE FROM chat WHERE empresa_id=$1 AND clave=$2', [yo.empresa_id, c]); return { agentes: d.agentes.filter((a) => a.clave !== c) }; });

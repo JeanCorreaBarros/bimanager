@@ -19,12 +19,26 @@ class Enlace {
     if (this.a.leer('secundario') !== (latido.principal === false)) this.a.guardar('secundario', latido.principal === false); if (latido.plan && JSON.stringify(this.a.leer('panel:plan')) !== JSON.stringify(latido.plan)) { this.a.guardar('panel:plan', latido.plan); this.o.avisar(); } this.varios = !!latido.varios;
     const gente = JSON.stringify(latido.personas || []); if (gente !== this.gente) { this.gente = gente; this.personas = latido.personas || []; this.o.avisar(); }
     if (latido.ordenes || !this.revisada) this.orden(); if (latido.chats?.espera) this.chat(); if (this.chats !== (latido.chats?.aprobar || 0)) { this.chats = latido.chats?.aprobar || 0; this.o.avisar(); }
+    this.mandar(latido.trabajo); try { await this.llaveIa(latido.trabajo); } catch (e) { if (this.cerrado) return; if (e.bloqueada || e.vencida || e.sinRed) throw e; console.error('Clave de IA:', e.message); }
     try { await this.vestir(latido.diseno); } catch (e) { if (this.cerrado) return; if (e.bloqueada || e.vencida || e.sinRed) throw e; console.error('Oficina:', e.message); }
     if (!this.copiar || this.cerrado) return;
     try { await this.repartir(); if (this.cerrado) return; await this.traer(); if (!this.cerrado) await this.llevar(); this.aviso = ''; } catch (e) {
       if (this.cerrado) return; if (e.bloqueada || e.vencida || e.sinRed) throw e; // de eso se ocupa el portero
       console.error('Panel:', e.message); this.aviso = 'El panel no recibió los últimos cambios.';
     }
+  }
+
+  /** Si la empresa define el plan del día en el panel, estas son las metas. Las de este computador se guardan y vuelven cuando deje de mandarlas. */
+  mandar(t) {
+    if (!t || this.cerrado) return; const { a } = this, de = t.plan === 'panel' ? t.metas : null, tiene = a.leer('panel:metas'); if (JSON.stringify(de || null) === JSON.stringify(tiene || null)) return;
+    if (de) { if (!tiene) a.guardar('metas:propias', a.ajustes.metas); a.guardarAjustes({ ...a.ajustes, metas: de }); a.guardar('panel:metas', de); a.evento('sistema', 'La empresa cambió el plan del día desde el panel'); }
+    else { a.guardarAjustes({ ...a.ajustes, metas: a.leer('metas:propias') || a.ajustes.metas }); a.guardar('panel:metas', null); a.evento('sistema', 'Este computador vuelve a decidir su plan del día'); }
+    this.o.avisar();
+  }
+  /** La clave de IA de la empresa llega solo a los computadores que trabajan y se queda en memoria: al cerrar la app, desaparece. */
+  async llaveIa(t) {
+    if (!t || !this.o.ia || this.cerrado) return; const { a } = this, m = t.ia === 'panel' ? t.marca || 'sin' : null; if (m === this.marcaIa && a.leer('panel:ia') === t.ia) return;
+    const k = m && m !== 'sin' ? (await this.panel.pedir('claveia')).clave : null; if (this.cerrado) return; a.guardar('panel:ia', t.ia); this.marcaIa = m; this.o.ia(m ? k : undefined);
   }
 
   /** Trae la oficina y el equipo que se armaron en el panel, solo cuando cambian. */

@@ -295,7 +295,7 @@ export async function latido(s, estado) {
   await q("UPDATE sesion SET visto=now(),vence=now()+$2*interval '1 day' WHERE equipo_id=$1", [s.equipo_id, DIAS_APP]); await q('UPDATE usuario SET visto=now() WHERE id=$1', [s.id]);
   const o = s.trabaja ? await uno("SELECT count(*)::int n FROM orden WHERE empresa_id=$1 AND estado='en_espera'", [s.empresa_id]) : { n: 0 };
   const plan = await planDe(s.empresa_id), l = await trabajando(q, s.empresa_id);
-  return { activa: true, varios: l.length > 1, principal: l[0]?.id === s.equipo_id, plan: resumenPlan(plan, s.tipo, l.length), trabaja: s.trabaja, rol: s.rol, claude: s.claude, ordenes: o.n, diseno: (await uno('SELECT version FROM diseno WHERE empresa_id=$1', [s.empresa_id]))?.version || 0, chats: s.trabaja ? await chatsDe(s.empresa_id) : null, personas: await personas(s), validoHasta: plazo() };
+  return { activa: true, varios: l.length > 1, principal: l[0]?.id === s.equipo_id, plan: resumenPlan(plan, s.tipo, l.length), trabaja: s.trabaja, rol: s.rol, claude: s.claude, trabajo: await (await import('./trabajo.js')).trabajoApp(s.empresa_id), ordenes: o.n, diseno: (await uno('SELECT version FROM diseno WHERE empresa_id=$1', [s.empresa_id]))?.version || 0, chats: s.trabaja ? await chatsDe(s.empresa_id) : null, personas: await personas(s), validoHasta: plazo() };
 }
 /** Entrega la orden en curso de este computador (si se cortó) o la siguiente de la fila. Nunca la misma a dos. */
 export const tomarOrden = (s) => tx(async (x) => {

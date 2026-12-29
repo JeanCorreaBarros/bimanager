@@ -12,7 +12,8 @@ async function panelFalso() {
     if (P.cae) return q.socket.destroy(); P.pedidos.push([a, d]); const hasta = new Date(Date.now() + P.horas * 3600e3).toISOString();
     if (a === 'entrar') return d.clave !== 'buena' ? dar(401, { error: 'El ID, el correo o la contraseña no coinciden.' }) : !P.activa ? dar(403, { error: 'Desactivado', bloqueada: true }) : dar(200, { llave: P.llave, empresa: { codigo: d.codigo, nombre: P.nombre, claude: P.claude }, usuario: { nombre: 'Ana', rol: P.rol }, trabaja: P.trabaja, validoHasta: hasta });
     if (q.headers.authorization !== `Bearer ${P.llave}`) return dar(401, { error: 'Vuelve a iniciar sesión.' }); if (!P.activa) return dar(403, { error: 'Desactivado', bloqueada: true });
-    if (a === 'latido') return dar(200, { activa: true, trabaja: P.trabaja, varios: P.varios, principal: P.principal, chats: P.chats, rol: P.rol, claude: P.claude, ordenes: P.orden ? 1 : 0, diseno: P.diseno?.version, validoHasta: hasta }); if (a === 'diseno') return dar(200, P.diseno);
+    if (a === 'latido') return dar(200, { activa: true, trabaja: P.trabaja, varios: P.varios, principal: P.principal, chats: P.chats, rol: P.rol, claude: P.claude, trabajo: P.trabajo, ordenes: P.orden ? 1 : 0, diseno: P.diseno?.version, validoHasta: hasta }); if (a === 'diseno') return dar(200, P.diseno);
+    if (a === 'claveia') return dar(200, { clave: P.claveIa || null });
     if (a === 'tomarchat') { const c = P.chat || null; P.chat = null; return dar(200, { chat: c }); }
     if (a === 'contactos') return dar(200, { ajenos: P.ajenos || [] }); if (a === 'salida' && P.salida) return dar(P.salida[0], { error: P.salida[1] });
     if (a === 'tomar') return dar(200, { orden: P.orden }); if (a === 'terminar') P.orden = null;
@@ -101,6 +102,18 @@ test('las órdenes del panel llegan a la Directora una sola vez y esperan si Cla
 });
 test('la cuenta de Claude del dueño no trabaja para otras empresas', async () => {
   const c = new Claude(os.tmpdir(), { conCuenta: false }); await assert.rejects(c.conectar(), /clave de Claude de tu empresa/); await assert.rejects(c.consultar({ sistema: '', datos: {}, esquema: {} }), /clave de Claude/);
+});
+test('el panel define el plan del día y la clave de IA, y al soltarlos vuelve lo de este computador', async () => {
+  const P = await panelFalso(), p = await app(P); await p.entrar(ana); const a = p.a(), mias = structuredClone(a.ajustes.metas), M = { empresasPorDia: 9, mensajesPorDia: 4, contenidosPorDia: 1, extrasPorDia: 0, reunionesPorSemana: 3, clientesPorMes: 2, inicio: 9, finDeSemana: false };
+  P.trabajo = { plan: 'panel', metas: M, ia: 'app', marca: null }; await p.paso(); assert.deepEqual(a.ajustes.metas, M); const v = a.uno("SELECT COUNT(*) n FROM evento").n; await p.paso(); assert.equal(a.uno("SELECT COUNT(*) n FROM evento").n, v, 'no repite el cambio'); P.trabajo = { ...P.trabajo, plan: 'app', metas: null }; await p.paso(); assert.deepEqual(a.ajustes.metas, mias); await p.cerrar();
+  // La empresa dueña usa su cuenta: aunque llegara una clave, no la toma.
+  assert.equal(p.oficina?.ia ?? null, null); P.cerrar();
+  const Q = await panelFalso(); Q.claude = 'clave'; Q.nombre = 'Otra'; Q.trabajo = { plan: 'app', metas: null, ia: 'panel', marca: 'm1' }; Q.claveIa = 'sk-ant-del-panel'; const o = await app(Q); await o.entrar(ana); const puestas = [], de = o.oficina.ia; o.oficina.ia = (k) => { puestas.push(k); de(k); }; await o.paso(); await o.paso(); assert.deepEqual(puestas, ['sk-ant-del-panel'], 'la pide una vez'); assert.equal(o.a().leer('panel:ia'), 'panel'); assert.ok(!JSON.stringify(o.a().todos('SELECT * FROM ajuste')).includes('sk-ant'), 'no queda escrita');
+  Q.trabajo = { ...Q.trabajo, marca: 'm2' }; Q.claveIa = 'sk-ant-nueva'; await o.paso(); Q.trabajo = { ...Q.trabajo, ia: 'app', marca: null }; await o.paso(); assert.deepEqual(puestas.slice(1), ['sk-ant-nueva', undefined]); await o.cerrar(); Q.cerrar();
+});
+test('una clave de IA mala se dice sin gastar, y con la cuenta del dueño no entra ninguna', async () => {
+  const pedidos = [], red = async (u, o) => { pedidos.push([u, o.headers['x-api-key']]); return { status: o.headers['x-api-key'] === 'buena' ? 200 : 401, ok: o.headers['x-api-key'] === 'buena' }; }, c = new Claude(os.tmpdir(), { conCuenta: false, red }); assert.equal(c.ponerClave('mala'), true); await assert.rejects(c.conectar(), /no funciona/); c.ponerClave('buena'); assert.equal(await c.conectar(), 'clave'); assert.ok(pedidos.every(([u]) => u.startsWith('https://api.anthropic.com/v1/models')));
+  assert.equal(c.entorno().ANTHROPIC_API_KEY, 'buena'); assert.match(c.entorno().CLAUDE_CONFIG_DIR, /sesion$/); const d = new Claude(os.tmpdir()); assert.equal(d.ponerClave('buena'), false); assert.equal(d.entorno().ANTHROPIC_API_KEY, undefined); assert.equal(d.clave, null);
 });
 test('lo de otro computador de la empresa no se toca ni se confunde', async () => {
   const P = await panelFalso(), p = await app(P); await p.entrar(ana); const a = p.a(), { p: id } = mensaje(a), { e: otra } = mensaje(a); await espera(50); enviados.length = 0; const ok = { tipo: 'mensaje', asunto: 'x', cuerpo: CUERPO, aprobadaPor: 'Ana' };

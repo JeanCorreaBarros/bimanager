@@ -13,7 +13,7 @@ const cifrado = (archivo) => ({
   disponible: () => safeStorage.isEncryptionAvailable(), existe: () => fs.existsSync(archivo), borrar: () => fs.rmSync(archivo, { force: true }),
   guardar: (c) => fs.writeFileSync(archivo, safeStorage.encryptString(c)), leer: () => (fs.existsSync(archivo) ? safeStorage.decryptString(fs.readFileSync(archivo)) : null),
 });
-const boveda = cifrado(path.join(DATOS, 'correo.clave')), cofre = cifrado(path.join(DATOS, 'panel.clave')); // la sesión del panel, nunca la contraseña
+const boveda = cifrado(path.join(DATOS, 'correo.clave')), cofre = cifrado(path.join(DATOS, 'panel.clave')), bovedaIa = cifrado(path.join(DATOS, 'ia.clave')); // la sesión del panel, nunca la contraseña
 /** Dónde se guarda el contenido. La app instalada sigue usando la carpeta de siempre si ya había una; si no, usa Documentos. */
 function carpetaContenido() {
   if (process.env.BIVOO_DATOS) return undefined;
@@ -32,7 +32,7 @@ else {
     try {
       const navegador = crearNavegador(() => ventana), carpetaAgentes = process.env.BIVOO_DATOS ? path.join(DATOS, 'Agentes') : path.join(app.getPath('documents'), 'Bi-vooManager', 'Agentes');
       const elegirCarpeta = async (de) => { fs.mkdirSync(de, { recursive: true }); const r = await dialog.showOpenDialog(ventana, { title: 'Carpeta de los agentes', defaultPath: de, properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; };
-      const abrir = (extra) => preparar(DATOS, { navegador, carpetaAgentes, elegirCarpeta, boveda, contenido: carpetaContenido(), abrirCarpeta: (c) => shell.openPath(c), ...extra }); let origen;
+      const abrir = (extra) => preparar(DATOS, { navegador, carpetaAgentes, elegirCarpeta, boveda, bovedaIa, contenido: carpetaContenido(), abrirCarpeta: (c) => shell.openPath(c), ...extra }); let origen;
       const ir = (u) => { origen = new URL(u).origin; return ventana?.loadURL(u); };
       servidor = PANEL ? new Puerta({ datos: DATOS, panel: PANEL, cofre, abrir, abrirEnlace: (u) => shell.openExternal(u), alCambiar: (u) => { if (!ventana?.isDestroyed()) ir(u)?.catch(() => {}); } }) : abrir();
       const url = await servidor.escuchar(); origen = new URL(url).origin;

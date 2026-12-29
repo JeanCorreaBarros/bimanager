@@ -43,6 +43,10 @@ function hacer({ accion, ref, texto }) {
 }
 ipcRenderer.on('navegador', async (_e, { id, que, d }) => { let r; try { r = que === 'leer' ? leer(d) : que === 'marcar' ? marcar(d) : que === 'imagen' ? await imagen(d) : que === 'hacer' ? hacer(d) : null; if (que === 'grabar') { grabando = d; r = 'hecho'; } } catch { r = que === 'hacer' ? 'No se pudo.' : null; } ipcRenderer.send('navegador:responde', { id, r }); });
 const paso = (e, k, texto) => ipcRenderer.send('navegador:paso', { tipo: k, nombre: nombre(e), texto, secreto: secreto(e), url: location.href });
+// Hay buscadores que cambian de página al pulsar Enter sin avisar que el campo cambió: lo escrito se anota antes de que se pierda.
+let escrito = null; const soltar = () => { const e = escrito; escrito = null; if (grabando && e && valor(e, 'campo')) paso(e, 'escribir', secreto(e) ? '' : valor(e, 'campo')); };
+addEventListener('input', (ev) => { const e = ev.composedPath()[0]; if (grabando && ev.isTrusted && e?.tagName && tipo(e) === 'campo' && !e.isContentEditable) escrito = e; }, true);
+addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.isTrusted && !ev.isComposing) soltar(); }, true); addEventListener('pagehide', soltar);
 addEventListener('click', (ev) => { if (!grabando || !ev.isTrusted) return; const e = ev.composedPath().find((x) => x.matches?.(QUE)); const k = e && tipo(e); if (['boton', 'enlace', 'casilla', 'archivo'].includes(k)) paso(e, 'pulsar', ''); }, true);
-addEventListener('change', (ev) => { if (!grabando || !ev.isTrusted) return; const e = ev.target, k = e.tagName && tipo(e); if (k === 'campo' || k === 'lista') paso(e, k === 'lista' ? 'elegir' : 'escribir', secreto(e) ? '' : valor(e, k)); }, true);
+addEventListener('change', (ev) => { if (!grabando || !ev.isTrusted) return; const e = ev.target, k = e.tagName && tipo(e); if (e === escrito) escrito = null; if (k === 'campo' || k === 'lista') paso(e, k === 'lista' ? 'elegir' : 'escribir', secreto(e) ? '' : valor(e, k)); }, true);
 addEventListener('focusout', (ev) => { const e = ev.target; if (grabando && ev.isTrusted && e.isContentEditable && limpio(e.innerText)) paso(e, 'escribir', limpio(e.innerText, 200)); }, true);

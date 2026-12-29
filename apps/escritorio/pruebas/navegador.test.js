@@ -36,7 +36,7 @@ test('para entrar espera a la persona, y se puede detener', async () => {
 });
 test('al enseñar se guardan los pasos y nunca lo secreto', async () => {
   const d = falso({}), n = new Navegador({ driver: d }); await n.ensenar({ agente: 'p1', nombre: 'Crear producto', url: E }); const u = E;
-  d.alPaso({ tipo: 'pulsar', nombre: 'Nuevo', url: u }); d.alPaso({ tipo: 'escribir', nombre: 'Nombre', texto: 'Me', url: u }); d.alPaso({ tipo: 'escribir', nombre: 'Nombre', texto: 'Mesa', url: u }); d.alPaso({ tipo: 'escribir', nombre: 'Clave', texto: 'nunca', secreto: true, url: u }); d.alPaso({ tipo: 'otro', nombre: 'x' });
+  d.alPaso({ tipo: 'pulsar', nombre: 'Nuevo', url: u }); d.alPaso({ tipo: 'escribir', nombre: 'Nombre', texto: 'Me', url: u }); d.alPaso({ tipo: 'escribir', nombre: 'Nombre', texto: 'Mesa', url: u }); d.alPaso({ tipo: 'escribir', nombre: 'Clave', texto: 'nunca', secreto: true, url: u }); d.alPaso({ tipo: 'otro', nombre: 'x' }); d.alPaso({ tipo: 'escribir', nombre: 'Correo', texto: 'nunca', url: 'https://accounts.google.com/v3/signin' });
   n.terminarGrabacion(); d.alPaso({ tipo: 'pulsar', nombre: 'Tarde', url: u }); const l = n.estado().grabando.pasos; assert.deepEqual(l.map((x) => x.nombre), [E, 'Nuevo', 'Nombre', 'Clave']); assert.equal(l[2].ejemplo, 'Mesa'); assert.doesNotMatch(JSON.stringify(l), /nunca/);
 });
 test('en WhatsApp solo mira cuando se lo piden y deja un borrador', async () => {

@@ -8,7 +8,8 @@ export default {
   outputFileTracingRoot: raiz,
   turbopack: { root: raiz },
   poweredByHeader: false,
-  serverExternalPackages: ['pg', 'nodemailer', '@electric-sql/pglite'],
+  experimental: { serverActions: { bodySizeLimit: '6mb' } }, // documentos del chat, hasta 5 MB
+  serverExternalPackages: ['pg', 'nodemailer', 'unpdf', '@electric-sql/pglite'],
   // La base de prueba nunca viaja a la imagen de producción.
   outputFileTracingExcludes: { '/*': ['node_modules/@electric-sql/**'] },
   async headers() {

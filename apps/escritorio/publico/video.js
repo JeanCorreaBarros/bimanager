@@ -19,7 +19,7 @@ const TEMAS = [
 const LETRA = 'Nunito, sans-serif', lim = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const palabras = (t) => String(t || '').trim().split(/\s+/).filter(Boolean);
 const limpia = (t) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
-export const VOCES = { latina: 'Tu voz', no: 'Sin voz, solo música' };
+export const VOCES = { latina: 'Tu voz', rapida: 'Voz rápida', no: 'Sin voz, solo música' };
 /** Lo que lee la voz en cada escena. Si no hay texto propio, lee lo que se ve. */
 export const loQueDice = (e) => (e.dice || '').trim() || [e.titular, e.apoyo].filter(Boolean).map((x) => x.trim().replace(/([^.!?…])$/, '$1.')).join(' ');
 const ENTRA = 0.12; // la imagen cambia un instante antes de que empiece la frase
