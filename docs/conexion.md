@@ -5,18 +5,22 @@ Todas las llamadas son `POST https://<panel>/api/app/<acción>` con JSON. Salvo 
 | Acción | Quién | Para qué |
 |---|---|---|
 | `entrar` | Cualquiera | ID de empresa, correo, contraseña, `marca` del aparato, nombre del equipo y `tipo` (`escritorio` o `movil`). Devuelve la `llave`, si le toca trabajar y `validoHasta`. |
-| `latido` | Todos | Cada minuto. Informa si Claude, correo y voz están conectados. Devuelve si sigue activa, si trabaja y cuántas órdenes esperan. |
+| `latido` | Todos | Cada minuto. Informa si Claude, correo y voz están conectados. Devuelve si sigue activa, si trabaja, cuántas órdenes esperan, las metas de la empresa (`trabajo`) y quién entró (`persona`). |
 | `tomar` | El que trabaja | Entrega una orden. Si se cortó, devuelve la misma. |
 | `terminar` | El que trabaja | Resultado de la orden: `hecha` o `fallo`. |
 | `sincronizar` | El que trabaja | Sube clientes, piezas por aprobar, el resumen del día, el estado de cada agente y la actividad. No cambia lo ya decidido. En `retiradas` van las piezas que ya no esperan a nadie. |
 | `aprobadas` | El que trabaja | `piezas`: lo que una persona aprobó y falta por enviar. `rechazadas`: lo que se rechazó. `esperan`: lo que sigue sin decidir. |
 | `enviada` | El que trabaja | Avisa que ya se envió algo aprobado. |
-| `diseno` | Todos | La oficina virtual y el equipo que se armaron en el panel. `latido` trae en `diseno` su versión: solo se pide si cambió. |
+| `diseno` | Todos | La oficina virtual y el equipo que se armaron en el panel, con los permisos, funciones y flujo de WhatsApp de cada agente y las conexiones sin su clave. `latido` trae en `diseno` su versión: solo se pide si cambió. |
 | `informes` | Todos | Lo que entregaron los agentes propios. |
 | `oficina` | Todos | La oficina en vivo: agentes, qué hace cada uno, actividad y resumen del día. |
 | `clientes`, `piezas`, `ordenes` | Todos | Las listas de la empresa. |
 | `ordenar`, `cancelar` | Dueño y Equipo | Dar una orden o cancelar una que espera. |
 | `decidir` | Dueño y Equipo | Aprobar o rechazar. Envía en `leido` el texto que vio la persona: si cambió, no se aprueba. |
+| `aprender` | Dueño | Guarda una función enseñada. Sus pasos llevan `sitio`: un dominio, o `pc:<programa>`. |
+| `sitio` | Dueño | Da, cambia o quita el acceso de los agentes a una página. |
+| `claveia` | El que trabaja | La clave de Claude de la empresa, si se puso en el panel. |
+| `conexiones` | El que trabaja | Las claves de las conexiones de WhatsApp. Se piden en el momento y no se guardan. |
 | `salir` | Todos | Cierra la sesión y devuelve las órdenes a la fila. |
 
 ## El celular

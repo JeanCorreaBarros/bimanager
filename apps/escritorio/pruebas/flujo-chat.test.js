@@ -1,5 +1,5 @@
 'use strict';
-const test = require('node:test'), assert = require('node:assert/strict'), f = require('../servidor/flujo'), { Navegador } = require('../servidor/navegar');
+const test = require('node:test'), assert = require('node:assert/strict'), f = require('../servidor/flujo-chat'), { Navegador } = require('../servidor/navegar');
 const C = { id: 'c1', nombre: 'Pedidos', que: 'estado', url: 'https://api.tienda.com/p/{número de pedido}?x=1', encabezado: 'X-Api-Key' };
 const PASOS = [{ tipo: 'pedir', datos: [{ nombre: 'número de pedido', clase: 'codigo', opcional: false }, { nombre: 'correo', clase: 'correo', opcional: true }] }, { tipo: 'consultar', conexion: 'c1' }, { tipo: 'responder', texto: 'Dile el estado' }, { tipo: 'imagen', archivo: 'mapa.png', cuando: 'si pregunta dónde' }, { tipo: 'persona', cuando: 'se queja' }];
 const memoria = () => { const m = new Map(); return { m, leer: (k) => m.get(k), guardar: (k, v) => m.set(k, v), limpiar: (d) => { for (const [k, v] of m) if (v.fecha <= d) m.delete(k); } }; };

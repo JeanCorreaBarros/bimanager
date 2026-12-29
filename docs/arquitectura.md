@@ -25,7 +25,7 @@
 
 ## Planes, opciones y guía
 - Una opción pasa por tres pasos: el plan y los extras del maestro la permiten, la empresa la enciende y luego elige en qué app se ve. Cada paso solo puede quitar, nunca dar algo que el anterior no permite. La lista está en `compartido/oficina/guia.js`.
-- La guía de uso sale de ese mismo archivo y de los datos de la empresa. Por eso cambia sola con el plan, las opciones y los agentes.
+- La documentación sale de ese mismo archivo y de los datos de la empresa: cambia sola con el plan, las opciones y los agentes. La app documenta solo la app, y el panel solo el panel. Las fotos y los recorridos están en `recorridos.js`, separados igual.
 - El consumo de Claude se anota en cada computador y el panel suma los totales.
 
 ## Agentes de chat

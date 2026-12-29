@@ -205,7 +205,7 @@ test('plan, maestro y empresa deciden cada opción en ese orden', async () => {
 });
 test('la guía dice lo que cada empresa tiene de verdad', async () => {
   const { guia, buscarEnGuia, OPCIONES } = await import('../public/oficina/guia.js'), pl = await import('../lib/planes.js'), plan = pl.resumenPlan(await pl.planDe(otra.empresa_id), 'escritorio', 2), con = (x) => guia({ en: 'panel', empresa: 'X', codigo: 'X-1', rol: 'dueno', agentes: [{ nombre: 'Ana', oficio: 'Vende', propio: true }], plan: { ...plan, ...x } }), tema = (g, id) => g.grupos.flatMap((y) => y.temas).find((t) => t.id === id);
-  assert.match(tema(con({}), 'plan').titulo, /Empresarial/); assert.match(tema(con({}), 'equipos').texto[0], /permite 15 y hoy trabajan 2/); assert.equal(tema(con({ opciones: { ...plan.opciones, chat: 'no' } }), 'chat').estado, 'no'); assert.equal(buscarEnGuia(con({}), 'enseñarle proceso').length, 1); assert.equal(buscarEnGuia(con({}), 'zzz').length, 0);
+  assert.match(tema(con({}), 'plan').titulo, /Empresarial/); assert.match(tema(con({}), 'equipos').texto[0], /permite 15 y hoy trabajan 2/); assert.equal(tema(con({ opciones: { ...plan.opciones, chat: 'no' } }), 'chat').estado, 'no'); assert.equal(buscarEnGuia(con({}), 'disenar pisos').length, 1); assert.equal(buscarEnGuia(con({}), 'zzz').length, 0);
   for (const en of ['panel', 'app', 'maestro']) { const g = guia({ en, plan: en === 'app' ? null : plan, planes: await pl.planes(maestro) }), ids = g.grupos.flatMap((y) => y.temas.map((t) => t.id)); assert.equal(new Set(ids).size, ids.length); } assert.equal(new Set(OPCIONES.map(([k]) => k)).size, OPCIONES.length);
 });
 test('el consumo se suma por período, por computador y sin contar doble', async () => {

@@ -1,10 +1,10 @@
 // Recorridos de la guía: una pantalla real, un cursor que va a donde hay que pulsar y una frase por paso.
 import { RECORRIDOS } from './recorridos.js';
 const e = (t, c, ...h) => { const n = document.createElement(t); if (c) n.className = c; n.append(...h); return n; };
-export const tieneRecorrido = (id) => !!RECORRIDOS[id];
-/** Pinta el recorrido en la caja. Devuelve una función que lo detiene. base: carpeta de las imágenes. */
-export function montarRecorrido(caja, id, base = '/oficina/guia/') {
-  const l = RECORRIDOS[id]; if (!l) return () => {}; const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches; let i = 0, reloj = null, anda = !quieto && l.length > 1, seVe = false;
+export const tieneRecorrido = (en, id) => !!RECORRIDOS[en]?.[id];
+/** Pinta el recorrido en la caja. en: app, panel o maestro. Devuelve una función que lo detiene. base: carpeta de las imágenes. */
+export function montarRecorrido(caja, en, id, base = '/oficina/guia/') {
+  const l = RECORRIDOS[en]?.[id]; if (!l) return () => {}; const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches; let i = 0, reloj = null, anda = !quieto && l.length > 1, seVe = false;
   const img = e('img'), aro = e('i', 'rec-aro'), cursor = e('i', 'rec-cursor'), pantalla = e('div', 'rec-pantalla', img, aro, cursor), texto = e('p', 'rec-texto'), puntos = e('div', 'rec-puntos'), pausa = e('button', '', 'Pausar'), pie = e('div', 'rec-pie', texto);
   img.width = 1240; img.height = 760; img.loading = 'lazy'; img.decoding = 'async'; pausa.type = 'button'; pantalla.setAttribute('aria-hidden', 'true');
   const botones = l.map((_, k) => { const b = e('button'); b.type = 'button'; b.setAttribute('aria-label', `Paso ${k + 1} de ${l.length}`); b.onclick = () => { parar(); ver(k); }; return b; }); puntos.append(...botones); if (l.length > 1) { if (!quieto) puntos.append(pausa); pie.append(puntos); }

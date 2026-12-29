@@ -16,7 +16,7 @@ const { estadoPlan } = require('./plan');
 const { fechasEntre } = require('./contenido');
 const ap = require('./aprobacion');
 const videos = require('./videos');
-const { Navegador, WHATSAPP } = require('./navegar'), { anfitrion, asistido, permitido, publica, soloPersona } = require('./enlaces'), { lugar, revisarBase } = require('./carpetas'), { conFlujo } = require('./flujo'), { Procesos, esPc, sitiosDe } = require('./procesos'), { quien } = require('./cerebro');
+const { Navegador, WHATSAPP } = require('./navegar'), { anfitrion, asistido, permitido, publica, soloPersona } = require('./enlaces'), { lugar, revisarBase } = require('./carpetas'), { conFlujo } = require('./flujo-chat'), { Procesos, esPc, sitiosDe } = require('./procesos'), { quien } = require('./cerebro');
 const { anotarConsumo, resumenConsumo } = require('./consumo');
 const { CARPETA: CARPETA_VOZ, narrar, miVoz, revisarEquipo, MAX_GRABACION } = require('./voz'), { InstalarVoz } = require('./instalar-voz');
 // Qué voz aguanta este computador. Se mira una vez, al abrir.

@@ -17,8 +17,10 @@ test('las copias de cada app son iguales a la oficina compartida', () => {
 });
 
 test('cada recorrido de la guía existe, tiene su imagen y sus zonas caben en la pantalla', () => {
-  const ids = [guia({ en: 'maestro' }), guia({ en: 'app', plan: { nombre: 'X', equipos: 1, usuarios: 1, agentes: 1, trabajan: 1 } })].flatMap((g) => g.grupos.flatMap((x) => x.temas.map((t) => t.id))), usadas = new Set(); assert.equal(new Set(ids).size, ids.length);
-  for (const [id, l] of Object.entries(RECORRIDOS)) { assert.ok(ids.includes(id), id); for (const [img, x, y, w, h, texto] of l) { usadas.add(`guia/${img}.webp`); assert.ok(archivos().includes(`guia/${img}.webp`), img); assert.ok(w >= 0 && h >= 0 && x + w <= 101 && y + h <= 101, `${id}: ${img}`); assert.ok(texto.length > 10 && texto.length < 140); } }
+  const usadas = new Set(), plan = { nombre: 'X', equipos: 1, usuarios: 1, agentes: 1, trabajan: 1 };
+  for (const en of ['maestro', 'panel', 'app']) { const g = guia({ en, plan, rol: 'dueno' }), ids = g.grupos.flatMap((x) => x.temas.map((t) => t.id)); assert.equal(new Set(ids).size, ids.length);
+  if (en === 'app') { assert.doesNotMatch(JSON.stringify(g), /[Ee]l panel/, 'la app solo documenta la app'); assert.ok(!ids.some((x) => ['logo', 'usuarios', 'equipos', 'oficina', 'opciones', 'instalar', 'flujo'].includes(x))); } if (en === 'panel') { assert.doesNotMatch(JSON.stringify(g), /Mis sitios|Mi PC|barrita/, 'el panel solo documenta el panel'); assert.ok(!ids.some((x) => ['ensenar', 'contenido', 'voz', 'carpetas', 'navegador'].includes(x))); }
+  for (const [id, l] of Object.entries(RECORRIDOS[en])) { assert.ok(ids.includes(id), id); for (const [img, x, y, w, h, texto] of l) { usadas.add(`guia/${img}.webp`); assert.ok(archivos().includes(`guia/${img}.webp`), img); assert.ok(w >= 0 && h >= 0 && x + w <= 101 && y + h <= 101, `${id}: ${img}`); assert.ok(texto.length > 10 && texto.length < 140); } } }
   assert.deepEqual(archivos().filter((f) => f.startsWith('guia/')).sort(), [...usadas].sort()); assert.ok(OPCIONES.length > 5);
 });
 

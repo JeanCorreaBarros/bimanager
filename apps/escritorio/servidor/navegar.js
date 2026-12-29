@@ -2,7 +2,7 @@
 // El navegador de los agentes. La persona lo usa libremente; un agente solo entra a los enlaces que le dieron y pide permiso
 // antes de cualquier clic que pueda enviar, publicar, guardar o borrar. Nunca paga, nunca escribe ni ve contraseñas.
 const { ErrorRegla } = require('./reglas'), { anfitrion, asistido, publica, permitido, soloPersona } = require('./enlaces'), carpetas = require('./carpetas'), path = require('node:path');
-const { conFlujo } = require('./flujo');
+const { conFlujo } = require('./flujo-chat');
 const { sinTildes } = require('./reglas');
 const PASOS = 30, PASOS_FUNCION = 60, ESPERA = 20 * 60000, WHATSAPP = 'https://web.whatsapp.com/';
 const p = (l) => new RegExp(`\\b(${l})`, 'i'), plano = (s) => sinTildes(String(s || '')).toLowerCase();

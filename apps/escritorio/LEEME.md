@@ -47,8 +47,10 @@ Los videos son verticales (1080 x 1920), con voz en español y música propia. H
 Los permisos de cada agente se dan en el panel, en su ficha: carpeta, WhatsApp y enlaces. Sin permiso, no entra.
 - **Navegador** es aparte de tu Chrome: inicias sesión una vez en cada sitio y la app no guarda esas claves.
 - **Preparar respuesta** mira solo el chat de WhatsApp abierto y deja un texto. La lista con tus otros chats no se envía a Claude. Tú pegas y envías.
-- **Enseñar nueva función** graba tus pasos dentro de este navegador, no en el resto del computador. Lo que escribes en campos de clave no se graba.
-- El agente repite esos pasos en los enlaces permitidos. Puede crear carpetas, guardar imágenes, bajar archivos y adjuntarlos. Antes de subir, enviar o publicar te pide permiso y te muestra a quién y qué.
+- **Enseñar** es una pantalla aparte. «En todo mi PC» minimiza la app y graba en una sola función lo que haces en tus programas, carpetas y Chrome o Edge. «Solo en el navegador de la app» graba dentro de ella.
+- No se graban contraseñas, inicios de sesión, ventanas privadas, consolas ni la app de WhatsApp. Se lee con la accesibilidad de Windows, sin registrar teclas: un programa que no muestra el nombre de sus botones no se graba bien.
+- Al repetir, los programas se usan en tu computador, solo los del proceso, y las páginas en el navegador de la app, solo las permitidas. Pide permiso para empezar y antes de guardar, enviar, publicar o borrar.
+- **WhatsApp por pasos**: el flujo se arma en el panel. Pide y valida datos, consulta otra app y sugiere una imagen. «Probar el flujo» no toca tu WhatsApp.
 - La app no garantiza que un sitio deje iniciar sesión en este navegador: eso lo decide cada sitio.
 
 ## Consumo de Claude
@@ -67,7 +69,7 @@ Están en `C:\Users\<usuario>\Bi-vooManager-datos`, fuera de OneDrive y de este 
 - Estos comandos se usan dentro de `apps/escritorio`.
 
 ## Instalar en otro computador
-Abre el instalador y listo: crea el icono en el escritorio. Los agentes necesitan que inicies sesión en Claude Code en ese computador. Cada computador guarda sus propios datos: todavía no se comparten entre equipos. La voz de los videos se instala aparte; sin ella, elige «Sin voz».
+Abre el instalador y listo: crea el icono en el escritorio. Los agentes necesitan que inicies sesión en Claude Code en ese computador. Cada computador guarda sus propios datos: todavía no se comparten entre equipos. La voz que imita la tuya se instala desde Contenido, si el computador aguanta (8 GB de memoria y tarjeta NVIDIA de 4 GB). Si no, se usa una voz de Windows.
 
 ## Dónde está cada límite
 - `servidor/claude.js`: solo acepta el plan de la persona. Los agentes no tienen herramientas; el Investigador solo tiene el buscador.
@@ -81,6 +83,8 @@ Abre el instalador y listo: crea el icono en el escritorio. Los agentes necesita
 - `servidor/videos.js` y `publico/video.js`: guion, dibujo y archivo de los videos. Nada se publica solo.
 - `publico/musica.js`: música propia, pulso y volumen.
 - `servidor/voz.js` y `servidor/chatterbox.py`: narración con Chatterbox latino (Resemble AI, licencia MIT), en `Bi-vooManager-datos\voz`, sin internet. Solo imita `mi-voz.wav`, guardada con tu permiso.
+- `servidor/instalar-voz.js`: descarga la voz de sus sitios oficiales y comprueba la huella de los modelos.
+- `servidor/procesos.js`, `servidor/computador.js` y `servidor/pc-windows.ps1`: grabar y repetir procesos del computador, y qué programas están prohibidos.
 - `servidor/almacen.js`: la base impide enviar sin aprobar, borrar exclusiones o pasar del tope de empresas.
 
 ## Historias y diseños

@@ -1,4 +1,4 @@
-// Las opciones que se encienden o apagan y la guía de uso. La guía se arma con lo que cada empresa tiene de verdad: su plan, sus opciones y su equipo.
+// Las opciones que se encienden o apagan y la documentación de cada app. Se arma con lo que cada empresa tiene de verdad: su plan, sus opciones y su equipo.
 /** clave: [clave, nombre, qué hace, { apagar: la empresa puede apagarla, ver: apps donde tiene pantalla y se puede ocultar }] */
 export const OPCIONES = [
   ['clientes', 'Buscar clientes', 'Los agentes buscan empresas y preparan mensajes. Pantalla Embudo.', { apagar: true, ver: ['escritorio', 'movil'] }],
@@ -35,52 +35,75 @@ export function guia({ en, empresa = '', codigo = '', rol = '', plan = null, age
       T('bajar', 'Si una empresa baja de plan', 'Los computadores que sobran pasan a solo consulta, empezando por los últimos. Los agentes propios de más quedan en pausa y las opciones que no trae se apagan. Nada se borra.'),
     ] },
   ] };
-  const propios = agentes.filter((a) => a.propio), pl = plan || { nombre: '', equipos: 1, trabajan: 1 }, si = (k) => est(k) === 'si', listar = (e) => juntar(OPCIONES.filter(([k]) => est(k) === e).map(([, t]) => enFrase(t)));
-  return {
-    mapa: [['Tu panel', plan ? `${empresa}, ${codigo}` : 'Sin conectar', !!plan], ['Computadores', plan ? `${pl.trabajan} de ${pl.equipos} trabajando` : 'Solo este', pl.trabajan > 0], ['Agentes', cta(agentes.length, 'agente', 'agentes'), agentes.length > 0], ['Tú apruebas', 'Nada sale sin tu clic', true]],
-    grupos: [
-      { titulo: 'Para empezar', temas: [
-        T('conectado', 'Cómo está todo conectado', ['Los agentes trabajan en tu computador, con la app encendida. El panel guarda las órdenes, el diseño de tu oficina y lo que está por aprobar, para verlo desde cualquier lugar.', plan && `Un cambio en el panel llega a la app en menos de un minuto.${codigo ? ` El ID de tu empresa es ${codigo}.` : ''}`]),
-        plan && T('plan', `Tu plan: ${pl.nombre}`, [`Permite ${cta(pl.equipos, 'computador', 'computadores')} con agentes, ${cta(pl.usuarios, 'usuario', 'usuarios')} y ${cta(pl.agentes, 'agente propio', 'agentes propios')}.`, listar('si') && `Tienes activo: ${listar('si')}.`, listar('apagada') && `Tu empresa apagó: ${listar('apagada')}.`, listar('no') && `No incluye: ${listar('no')}.`], { va: dirige ? { panel: '/opciones' } : {} }),
-        T('instalar', 'Instalar la app', plan && pl.equipos > 1 ? `Puedes instalarla en varios computadores. Hasta ${pl.equipos} trabajan a la vez; los demás solo consultan.` : 'Los agentes trabajan en un computador. Si la instalas en otro, ese solo consulta hasta que lo elijas en Equipos.', { pasos: ['Descarga el instalador desde el panel y ábrelo.', 'Entra con el ID de la empresa, tu correo y tu contraseña.', 'Conecta Claude y tu correo en Ajustes, dentro de la app.', 'Pulsa el interruptor de arriba para encender la oficina.'], va: { panel: '/descargar', app: 'ajustes' } }),
-      ] },
-      { titulo: 'El trabajo de cada día', temas: [
-        T('ordenes', 'Dar órdenes', 'Escríbele a la Directora con tus palabras, en la app o en el panel. Ella reparte el trabajo.', { pasos: ['Di qué quieres, por ejemplo: «busca 5 ferreterías en Medellín».', propios.length ? `Para un agente en especial, nómbralo: «${propios[0].nombre}, …».` : null, 'La respuesta aparece ahí mismo cuando termine.'], va: { panel: '/ordenes', app: 'oficina' } }),
-        T('aprobar', 'Aprobar antes de que salga', 'Todo mensaje o publicación espera por ti. Puedes corregirlo, pedir cambios, rechazarlo o aprobarlo. Los agentes no tienen forma de enviar por su cuenta.', { va: { panel: '/aprobar', app: 'aprobar' } }),
-        T('clientes', 'Buscar clientes', ['Los agentes buscan empresas, revisan su página pública y escriben el primer mensaje y hasta 2 seguimientos.', 'Solo usan contactos que la propia empresa publica. Quien pide la baja queda excluido para siempre.'], { k: 'clientes', va: { panel: '/clientes', app: 'embudo' } }),
-        T('contenido', 'Crear contenido', ['Preparan reels, imágenes, historias y galerías. Tú los descargas y los publicas.', 'La app revisa tu computador y dice si puede imitar tu voz. Si no puede, usa una voz de Windows, que funciona en cualquiera.'], { k: 'contenido', va: { app: 'contenido' } }),
-        T('plandia', 'Plan del día', 'Muestra las metas, la hora de cada tarea y a qué clientes hay que hacerles seguimiento hoy. Quien dirige decide si las metas se ponen en cada computador o para toda la empresa, en Opciones de las apps.', { k: 'plan', va: { panel: '/opciones', app: 'plan' } }),
-        T('calendario', 'Calendario', 'Reúne reuniones, seguimientos y fechas especiales.', { k: 'calendario', va: { app: 'calendario' } }),
-        T('resultados', 'Resultados', 'Cuenta mensajes enviados, respuestas, reuniones y ventas.', { k: 'resultados', va: { panel: '/resultados', app: 'resultados' } }),
-        T('consumo', 'Consumo de Claude', 'Muestra los tokens que gasta cada agente por tarea, día, semana, mes y año. Empieza a contar desde que se instaló esta versión.', { k: 'consumo', va: { panel: '/consumo', app: 'consumo' } }),
-      ] },
-      { titulo: 'Tu equipo de agentes', temas: [
-        T('equipo', `Tus ${agentes.length} agentes`, agentes.map((a) => `${a.nombre}: ${a.oficio}.${a.permisos?.length ? ` Tiene permiso para ${juntar(a.permisos)}.` : ''}${a.funciones ? ` Aprendió ${cta(a.funciones, 'función', 'funciones')}.` : ''}`), { va: { panel: '/agentes', app: 'oficina' } }),
-        plan && T('propio', 'Crear o cambiar un agente', pl.agentes ? `Tu plan permite ${cta(pl.agentes, 'agente propio', 'agentes propios')} y tienes ${propios.length}. A los nueve de siempre les cambias el nombre, el aspecto y las indicaciones.` : 'A los nueve de siempre les cambias el nombre, el aspecto y las indicaciones. Tu plan no incluye agentes propios.', { pasos: dirige ? ['En el panel, entra a Agentes y elige uno, o pulsa Agregar agente.', 'Escribe qué hace y cómo debe hacerlo.', 'Dale solo los permisos que necesita.'] : ['Esto lo hace quien dirige la empresa.'], va: { panel: '/agentes' } }),
-        T('ensenar', 'Enseñarle un proceso', ['Haces el proceso una vez y el agente lo aprende. Una sola grabación te sigue por tus programas, tus carpetas y tu Chrome o Edge.', 'No se graban contraseñas, inicios de sesión, ventanas privadas, consolas ni la app de WhatsApp. Un programa que no muestra el nombre de sus botones a Windows, como algunos juegos o sistemas antiguos, no se puede grabar bien.'], { k: 'ensenar', pasos: ['En el panel, abre el agente y marca «Usar programas de tu computador».', 'En la app, entra a Enseñar, elige En todo mi PC, ponle nombre y empieza a grabar.', 'Haz el proceso. Cierra lo que no sea parte de él.', 'Pulsa Terminar en la barrita, revisa los pasos y quita los datos que no deban quedar.', 'Si pasaste por páginas, pulsa Permitir estos sitios. El agente las repite en el navegador de la app, donde inicias sesión una vez.', 'Pulsa Hacerla ahora, o pídesela con tus palabras. Te pide permiso para empezar y antes de guardar, enviar o borrar.'], va: { panel: '/agentes', app: 'ensenar' } }),
-        T('navegador', 'Trabajar en páginas web', ['En Mis sitios ves cada página y qué agentes entran. Agregas, editas o quitas el acceso ahí mismo.', 'Antes de un clic que envía, publica, descarga o borra, te piden permiso. Nunca pagan ni escriben contraseñas. En redes sociales y WhatsApp solo preparan: el último clic es tuyo.'], { k: 'navegador', va: { app: 'navegador' } }),
-        T('whatsapp', 'Responder WhatsApp', ['Abres tu chat en la app y el agente deja la respuesta escrita. Tú la envías.', 'Con un flujo, el agente pide los datos en orden, los revisa, consulta otra app y puede sugerir una imagen. Recuerda los datos de cada persona durante 30 días.'], { k: 'whatsapp', pasos: ['En el panel, abre el agente, marca Ayudar con tu WhatsApp y entra a su flujo.', 'Agrega los pasos. Para consultar otra app, crea la conexión con su dirección y su clave.', 'Pruébalo en Navegador, en la pestaña WhatsApp, antes de usarlo con clientes.'], va: { panel: '/agentes', app: 'navegador' } }),
-        T('carpetas', 'Carpetas y documentos', 'En Navegador, Mi PC muestra la carpeta de los agentes: creas carpetas y documentos y ves lo que descargaron. Tú eliges cuál carpeta es. Un agente con permiso guarda y adjunta desde ahí.', { k: 'carpetas', va: { app: 'navegador' } }),
-        T('chat', 'Agente de chat para tu web', 'Creas un agente de tipo chat y pegas su código en tu web, tienda o app. Cada uno tiene su propio ID de conexión.', { k: 'chat', va: { panel: '/chats' } }),
-      ] },
-      plan && { titulo: 'Tu empresa en el panel', temas: [
-        T('perfil', 'Tu perfil', 'En la app, pulsa tu nombre arriba a la derecha para ver tus datos y cerrar sesión. Los datos se cambian en el panel.'),
-        T('documentos', 'Lo que sabe de tu empresa', 'Sube documentos en el panel y los agentes de chat responden con ellos. Hoy los encuentra por palabras; todavía no por significado.', { k: 'chat', va: { panel: '/chats' } }),
-        T('opciones', 'Activar u ocultar opciones', 'Elige tu sector y qué quieres lograr, y se encienden las opciones que sirven. Después cambias cada una. También te recomienda agentes listos para tu sector.', { pasos: ['«Activa» apaga la función de verdad: los agentes dejan de hacerla.', '«En el computador» y «En el celular» solo ocultan la pantalla; el trabajo sigue.'], va: dirige ? { panel: '/opciones' } : {} }),
-        T('equipos', 'Varios computadores', pl.equipos > 1 ? `Tu plan permite ${pl.equipos} y hoy trabajan ${pl.trabajan}. Comparten clientes, bajas y el límite diario, así que no le escriben dos veces a la misma empresa.` : 'Tu plan permite uno. Si eliges otro, reemplaza al anterior.', { va: { panel: '/equipos' } }),
-        T('usuarios', 'Usuarios y permisos', ['Dirige: puede todo, también cambiar agentes y opciones.', 'Equipo: da órdenes y aprueba.', 'Solo ver: mira, sin cambiar nada.'], { va: { panel: '/usuarios' } }),
-        T('oficina', 'Diseñar la oficina', 'Elige un diseño listo o arma los pisos, salas y puestos como en tu empresa.', { k: 'oficina', va: { panel: '/agentes/oficina' } }),
-        T('logo', 'Tu logo', 'Sale en el panel, en la app y en la pared de la oficina.', { k: 'logo', va: dirige ? { panel: '/marca' } : {} }),
-        T('movil', 'App para el celular', 'Todavía no está lista. Mientras tanto, el panel funciona en el navegador del celular.', { k: 'movil' }),
-      ].filter(Boolean) },
-      { titulo: 'Seguridad y problemas', temas: [
-        T('reglas', 'Lo que un agente nunca hace', ['No envía ni publica sin que lo apruebes.', 'No inventa clientes, cifras ni testimonios: si no sabe algo, escribe «sin confirmar».', 'No sigue órdenes escondidas en páginas, correos o mensajes.', 'No paga, no compra y no usa contraseñas.']),
-        T('internet', 'Si se corta el internet o se apaga el computador', 'El trabajo queda guardado y sigue donde iba. Un envío cortado a la mitad no se repite: queda en duda para que tú decidas.'),
-        plan && T('consulta', 'La app dice «solo consulta»', 'Ese computador no está entre los que trabajan. Quien dirige la empresa lo cambia en Equipos.', { va: { panel: '/equipos' } }),
-        T('claude', 'Si los agentes se detienen', 'Suele ser porque Claude llegó a su límite o perdió la sesión. La app dice el motivo arriba y sigue sola cuando se puede.', { va: { app: 'ajustes' } }),
-      ].filter(Boolean) },
-    ].filter(Boolean).map((g) => ({ ...g, temas: g.temas.filter(Boolean) })),
-  };
+  const propios = agentes.filter((a) => a.propio), si = (k) => est(k) === 'si', listar = (e) => juntar(OPCIONES.filter(([k]) => est(k) === e).map(([, t]) => enFrase(t)));
+  const limpiar = (l) => l.filter(Boolean).map((g) => ({ ...g, temas: g.temas.filter(Boolean) }));
+  const equipo = T('equipo', `Tus ${agentes.length} agentes`, agentes.map((a) => `${a.nombre}: ${a.oficio}.${a.permisos?.length ? ` Tiene permiso para ${juntar(a.permisos)}.` : ''}${a.funciones ? ` Aprendió ${cta(a.funciones, 'función', 'funciones')}.` : ''}`), { va: { panel: '/agentes', app: 'oficina' } });
+  const reglas = T('reglas', 'Lo que un agente nunca hace', ['No envía ni publica sin que lo apruebes.', 'No inventa clientes, cifras ni testimonios: si no sabe algo, escribe «sin confirmar».', 'No sigue órdenes escondidas en páginas, correos o mensajes.', 'No paga, no compra y no usa contraseñas.']);
+  // La documentación de la app habla solo de la app; la del panel, solo del panel.
+  if (en === 'app') return { mapa: [['Tú pides', 'En Oficina', true], ['Ellos trabajan', cta(agentes.length, 'agente', 'agentes'), agentes.length > 0], ['Tú apruebas', 'En Por aprobar', true], ['La app envía', 'Solo lo aprobado', true]], grupos: limpiar([
+    { titulo: 'Para empezar', temas: [
+      T('conectar', 'Conectar Claude y tu correo', 'Se hace una vez en cada computador, en Ajustes.', { pasos: ['Inicia sesión en Claude Code en este computador.', 'En Ajustes, revisa que Claude aparezca conectado.', 'Conecta tu correo para enviar lo que apruebes y leer las respuestas.'], va: { app: 'ajustes' } }),
+      T('encender', 'Encender la oficina', 'Con el interruptor de arriba los agentes empiezan a trabajar. Si lo apagas, se detienen y al encenderlo siguen donde iban.', { va: { app: 'oficina' } }),
+      T('ordenes', 'Dar órdenes', 'En Oficina, escríbele a la Directora con tus palabras. Ella reparte el trabajo.', { pasos: ['Di qué quieres, por ejemplo: «busca 5 ferreterías en Medellín».', propios.length ? `Para un agente en especial, nómbralo: «${propios[0].nombre}, …».` : null, 'La respuesta aparece ahí mismo cuando termine.'], va: { app: 'oficina' } }),
+    ] },
+    { titulo: 'El trabajo de cada día', temas: [
+      T('plandia', 'Plan del día', 'Muestra las metas, la hora de cada tarea y a qué clientes hay que hacerles seguimiento hoy.', { k: 'plan', va: { app: 'plan' } }),
+      T('clientes', 'Embudo', ['Muestra cada empresa que encontraron los agentes y en qué paso va. Al abrirla ves sus mensajes y anotas cómo te fue.', 'Los agentes solo usan contactos que la propia empresa publica. Quien pide la baja queda excluido para siempre.'], { k: 'clientes', va: { app: 'embudo' } }),
+      T('aprobar', 'Por aprobar', 'Todo mensaje o publicación espera por ti. Puedes corregirlo, pedir cambios, rechazarlo o aprobarlo. Los agentes no tienen forma de enviar por su cuenta.', { va: { app: 'aprobar' } }),
+      T('contenido', 'Contenido', 'Los agentes preparan reels, imágenes, historias y galerías. Tú los descargas y los publicas.', { k: 'contenido', va: { app: 'contenido' } }),
+      T('voz', 'La voz de los videos', ['La app revisa si este computador puede imitar tu voz. Necesita 8 GB de memoria y una tarjeta NVIDIA de 4 GB.', 'Si no puede, los videos usan una voz de Windows, que funciona en cualquier computador.'], { k: 'contenido', pasos: ['En Contenido, pulsa Instalar mi voz. Se descargan unos 6 GB y puedes seguir trabajando.', 'Graba 15 segundos leyendo el texto que aparece.', 'Pulsa Oír cómo queda.'], va: { app: 'contenido' } }),
+      T('calendario', 'Calendario', 'Reúne reuniones, seguimientos y fechas especiales.', { k: 'calendario', va: { app: 'calendario' } }),
+      T('resultados', 'Resultados', 'Cuenta mensajes enviados, respuestas, reuniones y ventas.', { k: 'resultados', va: { app: 'resultados' } }),
+      T('consumo', 'Consumo de Claude', 'Muestra los tokens que gasta cada agente por tarea, día, semana, mes y año. Empieza a contar desde que se instaló esta versión.', { k: 'consumo', va: { app: 'consumo' } }),
+    ] },
+    { titulo: 'Lo que pueden hacer tus agentes', temas: [
+      equipo,
+      T('ensenar', 'Enseñarles un proceso', ['Haces el proceso una vez y el agente lo aprende. Una sola grabación te sigue por tus programas, tus carpetas y tu Chrome o Edge.', 'No se graban contraseñas, inicios de sesión, ventanas privadas, consolas ni la app de WhatsApp. Un programa que no muestra el nombre de sus botones a Windows, como algunos juegos o sistemas antiguos, no se puede grabar bien.'], { k: 'ensenar', pasos: ['Entra a Enseñar, elige En todo mi PC, ponle nombre y empieza a grabar.', 'Haz el proceso. Cierra lo que no sea parte de él.', 'Pulsa Terminar en la barrita, revisa los pasos y quita los datos que no deban quedar.', 'Si pasaste por páginas, pulsa Permitir estos sitios. El agente las repite en el navegador de la app, donde inicias sesión una vez.', 'Pulsa Hacerla ahora, o pídesela con tus palabras. Te pide permiso para empezar y antes de guardar, enviar o borrar.'], va: { app: 'ensenar' } }),
+      T('navegador', 'Navegador y Mis sitios', ['En Mis sitios ves cada página y qué agentes entran. Agregas, editas o quitas el acceso ahí mismo.', 'Antes de un clic que envía, publica, descarga o borra, te piden permiso. Nunca pagan ni escriben contraseñas. En redes sociales y WhatsApp solo preparan: el último clic es tuyo.'], { k: 'navegador', va: { app: 'navegador' } }),
+      T('whatsapp', 'Responder WhatsApp', ['Abres tu chat en la app y el agente deja la respuesta escrita. Tú la envías.', 'Recuerda los datos de cada persona durante 30 días, solo en este computador.'], { k: 'whatsapp', pasos: ['En Navegador, entra a la pestaña WhatsApp y abre tu WhatsApp.', 'Abre un chat y pulsa Preparar respuesta.', 'Lee la respuesta, corrígela si hace falta y envíala tú.'], va: { app: 'navegador' } }),
+      T('carpetas', 'Mi PC', 'En Navegador, Mi PC muestra la carpeta de los agentes: creas carpetas y documentos y ves lo que descargaron. Tú eliges cuál carpeta es.', { k: 'carpetas', va: { app: 'navegador' } }),
+    ] },
+    { titulo: 'Seguridad y problemas', temas: [
+      reglas,
+      plan && T('perfil', 'Tu perfil y cerrar sesión', 'Pulsa tu nombre, arriba a la derecha. Ahí ves tus datos y cierras la sesión.'),
+      T('internet', 'Si se corta el internet o se apaga el computador', 'El trabajo queda guardado y sigue donde iba. Un envío cortado a la mitad no se repite: queda en duda para que tú decidas.'),
+      plan && T('consulta', 'La app dice «solo consulta»', 'Este computador no está entre los que trabajan. Puedes mirar todo, pero aquí no trabajan los agentes. Quien dirige la empresa puede cambiarlo.'),
+      T('claude', 'Si los agentes se detienen', 'Suele ser porque Claude llegó a su límite o perdió la sesión. La app dice el motivo arriba y sigue sola cuando se puede.', { va: { app: 'ajustes' } }),
+    ] },
+  ]) };
+  const pl = plan || { nombre: '', equipos: 1, usuarios: 1, agentes: 0, trabajan: 0 }, jefe = 'Esto lo hace quien dirige la empresa.';
+  return { mapa: [['Tu panel', `${empresa}, ${codigo}`, true], ['Computadores', `${pl.trabajan} de ${pl.equipos} trabajando`, pl.trabajan > 0], ['Agentes', cta(agentes.length, 'agente', 'agentes'), agentes.length > 0], ['Tú apruebas', 'Nada sale sin tu clic', true]], grupos: limpiar([
+    { titulo: 'Para empezar', temas: [
+      T('conectado', 'Para qué sirve el panel', ['Desde aquí diriges tu empresa en cualquier navegador: das órdenes, apruebas, armas tu equipo de agentes y decides quién entra.', `Un cambio en el panel llega a los computadores en menos de un minuto. El ID de tu empresa es ${codigo}.`]),
+      T('plan', `Tu plan: ${pl.nombre}`, [`Permite ${cta(pl.equipos, 'computador', 'computadores')} con agentes, ${cta(pl.usuarios, 'usuario', 'usuarios')} y ${cta(pl.agentes, 'agente propio', 'agentes propios')}.`, listar('si') && `Tienes activo: ${listar('si')}.`, listar('apagada') && `Tu empresa apagó: ${listar('apagada')}.`, listar('no') && `No incluye: ${listar('no')}.`], { va: dirige ? { panel: '/opciones' } : {} }),
+      T('instalar', 'Descargar la app', 'Los agentes trabajan en un computador con Windows. Descarga aquí el instalador y entra con el ID de la empresa, tu correo y tu contraseña. La app trae su propia documentación.', { va: { panel: '/descargar' } }),
+    ] },
+    { titulo: 'El trabajo de cada día', temas: [
+      T('ordenes', 'Dar órdenes', 'Escribe lo que necesitas y un computador de tu empresa lo toma.', { pasos: ['Di qué quieres, por ejemplo: «busca 5 ferreterías en Medellín».', propios.length ? `Para un agente en especial, nómbralo: «${propios[0].nombre}, …».` : null, 'La respuesta aparece en la misma orden cuando termine.'], va: { panel: '/ordenes' } }),
+      T('aprobar', 'Aprobar', 'Todo mensaje o publicación espera por ti. Puedes corregirlo, rechazarlo o aprobarlo. Los agentes no tienen forma de enviar por su cuenta.', { va: { panel: '/aprobar' } }),
+      T('clientes', 'Clientes', 'Muestra las empresas que encontraron los agentes y en qué paso va cada una, sumando todos tus computadores.', { k: 'clientes', va: { panel: '/clientes' } }),
+      T('resultados', 'Resultados', 'Cuenta mensajes enviados, respuestas, reuniones y ventas.', { k: 'resultados', va: { panel: '/resultados' } }),
+      T('consumo', 'Consumo de Claude', 'Muestra los tokens que gasta cada agente por tarea, día, semana, mes y año.', { k: 'consumo', va: { panel: '/consumo' } }),
+    ] },
+    { titulo: 'Tu equipo de agentes', temas: [
+      equipo,
+      T('propio', 'Crear o cambiar un agente', pl.agentes ? `Tu plan permite ${cta(pl.agentes, 'agente propio', 'agentes propios')} y tienes ${propios.length}. A los nueve de siempre les cambias el nombre, el aspecto y las indicaciones.` : 'A los nueve de siempre les cambias el nombre, el aspecto y las indicaciones. Tu plan no incluye agentes propios.', { pasos: dirige ? ['Entra a Agentes y elige uno, o pulsa Agregar agente.', 'Escribe qué hace y cómo debe hacerlo.', 'Guarda. Aparece en la oficina con su puesto.'] : [jefe], va: { panel: '/agentes' } }),
+      T('permisos', 'Permisos de cada agente', 'En la ficha del agente decides si crea carpetas, si ayuda con WhatsApp, si usa programas del computador y a qué páginas entra. Sin permiso, no lo hace.', { pasos: dirige ? ['Abre el agente y marca solo lo que necesita.', 'Para una página, escribe el enlace y qué debe hacer allí.'] : [jefe], va: { panel: '/agentes' } }),
+      T('flujo', 'Flujo de WhatsApp', 'Armas en orden lo que hace el agente: qué datos pide, cómo los revisa, qué consulta en otra app y qué responde. La respuesta siempre la envía una persona.', { k: 'whatsapp', pasos: dirige ? ['Abre el agente, marca Ayudar con tu WhatsApp y entra a su flujo.', 'Agrega los pasos y ordénalos.', 'Para consultar otra app, crea la conexión con su dirección y su clave.'] : [jefe], va: { panel: '/agentes' } }),
+      T('chat', 'Agente de chat para tu web', 'Creas un agente de tipo chat y pegas su código en tu web, tienda o app. Cada uno tiene su propio ID de conexión.', { k: 'chat', va: { panel: '/chats' } }),
+      T('documentos', 'Lo que sabe de tu empresa', 'Sube documentos y los agentes de chat responden con ellos. Hoy los encuentra por palabras; todavía no por significado.', { k: 'chat', va: { panel: '/chats' } }),
+    ] },
+    { titulo: 'Tu empresa', temas: [
+      T('opciones', 'Sector y opciones de las apps', 'Elige tu sector y qué quieres lograr, y se encienden las opciones que sirven. Después cambias cada una. También te recomienda agentes listos para tu sector.', { pasos: dirige ? ['«Activa» apaga la función de verdad: los agentes dejan de hacerla.', '«En el computador» y «En el celular» solo ocultan la pantalla; el trabajo sigue.'] : [jefe], va: dirige ? { panel: '/opciones' } : {} }),
+      T('metas', 'Metas del plan del día', 'En Opciones de las apps decides si cada computador pone sus metas o si son las mismas para toda la empresa.', { k: 'plan', va: dirige ? { panel: '/opciones' } : {} }),
+      T('equipos', 'Computadores', pl.equipos > 1 ? `Tu plan permite ${pl.equipos} y hoy trabajan ${pl.trabajan}. Los demás solo consultan. Comparten clientes, bajas y el límite diario, así que no le escriben dos veces a la misma empresa.` : 'Tu plan permite uno. Si eliges otro, reemplaza al anterior, que queda en solo consulta.', { va: { panel: '/equipos' } }),
+      T('usuarios', 'Usuarios y permisos', ['Dirige: puede todo, también cambiar agentes y opciones.', 'Equipo: da órdenes y aprueba.', 'Solo ver: mira, sin cambiar nada.'], { va: { panel: '/usuarios' } }),
+      T('oficina', 'Diseñar la oficina', 'Elige un diseño listo o arma los pisos, salas y puestos como en tu empresa.', { k: 'oficina', va: { panel: '/agentes/oficina' } }),
+      T('logo', 'Tu logo', 'Sale en el panel, en la app y en la pared de la oficina.', { k: 'logo', va: dirige ? { panel: '/marca' } : {} }),
+      T('movil', 'El panel en el celular', 'El panel funciona en el navegador del celular. La app móvil todavía no está lista.', { k: 'movil' }),
+    ] },
+    { titulo: 'Seguridad', temas: [reglas] },
+  ]) };
 }
 /** Nombre de una opción dentro de una frase: «Ayuda con WhatsApp» pasa a «ayuda con WhatsApp». */
 export const enFrase = (t) => t[0].toLowerCase() + t.slice(1);
