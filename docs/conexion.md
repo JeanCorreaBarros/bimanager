@@ -11,6 +11,8 @@ Todas las llamadas son `POST https://<panel>/api/app/<acción>` con JSON. Salvo 
 | `sincronizar` | El que trabaja | Sube clientes, piezas por aprobar, el resumen del día, el estado de cada agente y la actividad. No cambia lo ya decidido. En `retiradas` van las piezas que ya no esperan a nadie. |
 | `aprobadas` | El que trabaja | `piezas`: lo que una persona aprobó y falta por enviar. `rechazadas`: lo que se rechazó. `esperan`: lo que sigue sin decidir. |
 | `enviada` | El que trabaja | Avisa que ya se envió algo aprobado. |
+| `diseno` | Todos | La oficina virtual y el equipo que se armaron en el panel. `latido` trae en `diseno` su versión: solo se pide si cambió. |
+| `informes` | Todos | Lo que entregaron los agentes propios. |
 | `oficina` | Todos | La oficina en vivo: agentes, qué hace cada uno, actividad y resumen del día. |
 | `clientes`, `piezas`, `ordenes` | Todos | Las listas de la empresa. |
 | `ordenar`, `cancelar` | Dueño y Equipo | Dar una orden o cancelar una que espera. |

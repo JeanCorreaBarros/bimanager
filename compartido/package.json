@@ -1,0 +1,15 @@
+{
+  "name": "bi-voomanager-compartido",
+  "private": true,
+  "type": "module",
+  "description": "Oficina en 3D que usan el panel, la app de escritorio y la app móvil.",
+  "scripts": {
+    "libreria": "node three.mjs",
+    "copiar": "node copiar.mjs",
+    "test": "node --test pruebas.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}

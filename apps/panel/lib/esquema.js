@@ -63,6 +63,9 @@ CREATE TABLE IF NOT EXISTS sesion(
   creada timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS sesion_usuario ON sesion(usuario_id);
+-- Última señal de cada sesión y de cada persona, para saber quién está activo.
+ALTER TABLE sesion ADD COLUMN IF NOT EXISTS visto timestamptz;
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS visto timestamptz;
 
 CREATE TABLE IF NOT EXISTS orden(
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -123,6 +126,18 @@ CREATE TABLE IF NOT EXISTS actividad(
   agente text NOT NULL DEFAULT '', texto text NOT NULL, fecha timestamptz NOT NULL, UNIQUE (empresa_id, externo)
 );
 CREATE INDEX IF NOT EXISTS actividad_reciente ON actividad(empresa_id, fecha DESC);
+
+-- La oficina virtual y el equipo que arma cada empresa. Sin fila, se usa lo de siempre.
+CREATE TABLE IF NOT EXISTS diseno(
+  empresa_id uuid PRIMARY KEY REFERENCES empresa(id), oficina jsonb, agentes jsonb NOT NULL DEFAULT '[]', version int NOT NULL DEFAULT 1,
+  cambiado_por text NOT NULL DEFAULT '', actualizado timestamptz NOT NULL DEFAULT now()
+);
+-- Lo que entregan los agentes propios. Es solo para leer: no se envía ni se publica.
+CREATE TABLE IF NOT EXISTS informe(
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, empresa_id uuid NOT NULL REFERENCES empresa(id), externo text NOT NULL,
+  clave text NOT NULL, titulo text NOT NULL, texto text NOT NULL, fecha timestamptz NOT NULL, UNIQUE (empresa_id, externo)
+);
+CREATE INDEX IF NOT EXISTS informe_reciente ON informe(empresa_id, fecha DESC);
 
 CREATE TABLE IF NOT EXISTS resumen(empresa_id uuid PRIMARY KEY REFERENCES empresa(id), datos jsonb NOT NULL, actualizado timestamptz NOT NULL DEFAULT now());
 

@@ -11,7 +11,7 @@ export const Iniciales = ({ de, grande }) => <span aria-hidden="true" className=
 /** Barra de arriba: secciones en la píldora blanca y el resto en botones redondos. En el celular, las secciones van abajo. */
 export function Barra({ enlaces, extras, avisos, persona, detalle, otros }) {
   const aqui = usePathname(), menu = useRef(null); useEffect(() => { if (menu.current) menu.current.open = false; }, [aqui]);
-  const uno = ([t, h, i], movil) => { const si = aqui === h, I = ICONOS[i]; return <Link key={h} href={h} aria-current={si ? 'page' : undefined} className={movil ? `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-bold ${si ? 'bg-lima text-noche' : 'text-gris'}` : `inline-flex min-h-10 items-center gap-2 rounded-full px-4 font-bold whitespace-nowrap transition-colors ${si ? 'bg-lima text-noche' : 'text-gris hover:text-noche'}`}>{movil && <I size={20} aria-hidden="true" />}{t}</Link>; };
+  const uno = ([t, h, i], movil) => { const si = aqui === h || (h !== enlaces[0][1] && aqui.startsWith(`${h}/`)), I = ICONOS[i]; return <Link key={h} href={h} aria-current={si ? 'page' : undefined} className={movil ? `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-bold ${si ? 'bg-lima text-noche' : 'text-gris'}` : `inline-flex min-h-10 items-center gap-2 rounded-full px-4 font-bold whitespace-nowrap transition-colors ${si ? 'bg-lima text-noche' : 'text-gris hover:text-noche'}`}>{movil && <I size={20} aria-hidden="true" />}{t}</Link>; };
   return <header className="flex flex-wrap items-center gap-3">
     <Link href={enlaces[0][1]} aria-label="Inicio" className="mr-auto shrink-0 rounded-full bg-white px-4 py-3 xl:mr-4"><img src="/logo.png" alt="Bi-voo" className="h-5 w-auto" /></Link>
     <nav aria-label="Secciones" className="claro hidden items-center gap-1 rounded-full bg-white p-1 lg:flex">{enlaces.map((e) => uno(e))}</nav>
@@ -75,6 +75,11 @@ export function Confirmar({ boton, clase = 'boton-linea', titulo, texto, si, no 
   return <><button type="button" className={clase} onClick={() => d.current?.showModal()}>{boton}</button><dialog ref={d} aria-label={titulo} className="m-auto w-[min(92vw,30rem)] rounded-[28px] bg-carbon p-6 text-white"><h2 className="text-2xl">{titulo}</h2><p className="mt-2 mb-5 text-niebla">{texto}</p><Formulario accion={accion} boton={si} clase="boton-peligro" alListo={cerrar} junto={<button type="button" className="boton-linea" onClick={cerrar}>{no}</button>}>{children}</Formulario></dialog></>;
 }
 /** Trae los cambios que mandan los agentes, solo con la página a la vista. */
+/** Dice que la persona sigue aquí, solo con la página a la vista. Si su acceso terminó, sale. */
+export function Presencia() {
+  useEffect(() => { let fin = false; const f = async () => { if (document.hidden || fin) return; const r = await fetch('/api/presencia', { method: 'POST' }).catch(() => null); if (r?.status === 401 && !fin) location.reload(); }; f(); const t = setInterval(f, 45000); document.addEventListener('visibilitychange', f); return () => { fin = true; clearInterval(t); document.removeEventListener('visibilitychange', f); }; }, []);
+  return null;
+}
 export function Refrescar({ cada = 15 }) {
   const r = useRouter(); useEffect(() => { const t = setInterval(() => { if (!document.hidden) r.refresh(); }, cada * 1000); return () => clearInterval(t); }, [r, cada]); return null;
 }

@@ -12,7 +12,7 @@ async function panelFalso() {
     if (P.cae) return q.socket.destroy(); P.pedidos.push([a, d]); const hasta = new Date(Date.now() + P.horas * 3600e3).toISOString();
     if (a === 'entrar') return d.clave !== 'buena' ? dar(401, { error: 'El ID, el correo o la contraseña no coinciden.' }) : !P.activa ? dar(403, { error: 'Desactivado', bloqueada: true }) : dar(200, { llave: P.llave, empresa: { codigo: d.codigo, nombre: P.nombre, claude: P.claude }, usuario: { nombre: 'Ana', rol: P.rol }, trabaja: P.trabaja, validoHasta: hasta });
     if (q.headers.authorization !== `Bearer ${P.llave}`) return dar(401, { error: 'Vuelve a iniciar sesión.' }); if (!P.activa) return dar(403, { error: 'Desactivado', bloqueada: true });
-    if (a === 'latido') return dar(200, { activa: true, trabaja: P.trabaja, rol: P.rol, claude: P.claude, ordenes: P.orden ? 1 : 0, validoHasta: hasta });
+    if (a === 'latido') return dar(200, { activa: true, trabaja: P.trabaja, rol: P.rol, claude: P.claude, ordenes: P.orden ? 1 : 0, diseno: P.diseno?.version, validoHasta: hasta }); if (a === 'diseno') return dar(200, P.diseno);
     if (a === 'tomar') return dar(200, { orden: P.orden }); if (a === 'terminar') P.orden = null;
     if (a === 'aprobadas') return dar(200, { piezas: P.aprobadas, rechazadas: P.rechazadas, esperan: P.esperan }); dar(200, { ok: true });
   });
@@ -104,4 +104,21 @@ test('lo de otro computador de la empresa no se toca ni se confunde', async () =
   const P = await panelFalso(), p = await app(P); await p.entrar(ana); const a = p.a(), { p: id } = mensaje(a), { e: otra } = mensaje(a); await espera(50); enviados.length = 0; const ok = { tipo: 'mensaje', asunto: 'x', cuerpo: CUERPO, aprobadaPor: 'Ana' };
   P.aprobadas = [{ ...ok, externo: `aaaaaaaaaaaa-${id}`, clienteExterno: C(a, id) }, { ...ok, externo: String(id), clienteExterno: C(a, id) }, { ...ok, externo: X(a, id), clienteExterno: X(a, otra) }]; P.rechazadas = [`aaaaaaaaaaaa-${id}`]; P.esperan = [{ id: '1', externo: 'aaaaaaaaaaaa-99', asunto: '', cuerpo: 'x' }]; await p.paso();
   assert.equal(enviados.length, 0); assert.equal(pieza(a, id).estado, 'por_aprobar'); assert.deepEqual(P.de('sincronizar').flatMap((s) => s.retiradas || []), []); await p.cerrar(); P.cerrar();
+});
+test('la oficina y el equipo del panel llegan a la app, y un agente propio solo entrega informes', async () => {
+  const { equipoDe } = require('../servidor/agentes'), { usar } = require('../servidor/herramientas'), { Cerebro } = require('../servidor/cerebro');
+  const P = await panelFalso(), p = await app(P); await p.entrar(ana); const a = p.a(); assert.equal(P.de('diseno').length, 0, 'un panel sin diseño no molesta');
+  const eq = [{ clave: 'redactora', nombre: 'Sofía', oficio: 'Escribe', instrucciones: 'Trata de usted' }, { clave: 'pabc', nombre: 'Contadora', oficio: 'Cuentas', instrucciones: 'Sé breve', diario: 'Resume las cuentas', web: false, herramientas: ['guardar_borrador'] }];
+  P.diseno = { version: 3, oficina: { ancho: 9 }, agentes: eq }; await p.paso(); await p.paso(); assert.equal(P.de('diseno').length, 1); assert.equal(a.leer('oficina').ancho, 9); const l = equipoDe(a); assert.equal(l.length, 10); assert.equal(l.find((x) => x.id === 'redactora').nombre, 'Sofía'); assert.deepEqual(l[9].herramientas, ['guardar_informe']);
+  for (const h of ['guardar_borrador', 'dictaminar', 'guardar_contenido', 'repartir_trabajo']) assert.throws(() => usar(a, 'pabc', h, {}), /no tiene permiso/); assert.throws(() => usar(a, 'redactora', 'guardar_informe', {}), /no tiene permiso/);
+  // La Directora se lo encarga, el agente responde y el informe sube una sola vez.
+  const pedidos = [], c = new Cerebro({ consultar: async (o) => { pedidos.push(o); return o.esquema.properties.accion ? { respuesta: 'Ya se lo pedí.', accion: 'encargo', agente: 'pabc', encargo: 'Suma lo de hoy' } : { titulo: 'Cuentas', texto: 'Todo al día' }; } });
+  const antes = [cerebro.conversar, cerebro.pensar]; cerebro.conversar = (...x) => c.conversar(...x); cerebro.pensar = (...x) => c.pensar(...x);
+  try {
+    await p.oficina.motor.conversar('Que la contadora sume'); const t = a.uno("SELECT * FROM tarea WHERE tipo='encargo'"); assert.equal(t.agente, 'pabc'); a.hacer("UPDATE tarea SET estado='en_curso' WHERE id=?", t.id); await p.oficina.motor.trabajar(t, 'pabc', new AbortController());
+    const o = pedidos.at(-1); assert.match(o.sistema, /Sé breve/); assert.match(o.sistema, /No puedes enviar/); assert.deepEqual(o.herramientas, []); assert.equal(a.uno('SELECT estado FROM tarea WHERE id=?', t.id).estado, 'hecha'); assert.equal(a.uno('SELECT COUNT(*) n FROM pieza').n, 0);
+    await p.paso(); await p.paso(); const s = P.de('sincronizar').flatMap((x) => x.informes || []); assert.equal(s.length, 1); assert.equal(s[0].texto, 'Todo al día'); assert.equal(s[0].clave, 'pabc');
+    // Quien sale del equipo deja de tener trabajo.
+    await p.oficina.motor.conversar('Otra vez'); P.diseno = { version: 4, oficina: null, agentes: [] }; await p.paso(); assert.equal(a.uno("SELECT COUNT(*) n FROM tarea WHERE tipo='encargo' AND estado='cancelada'").n, 1); assert.equal(equipoDe(a).length, 9);
+  } finally { [cerebro.conversar, cerebro.pensar] = antes; } await p.cerrar(); P.cerrar();
 });

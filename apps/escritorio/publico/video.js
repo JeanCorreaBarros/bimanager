@@ -1,5 +1,5 @@
 // Videos verticales de Bi-voo. La vista previa y el archivo final usan exactamente el mismo dibujo.
-import { retrato } from '/oficina.js';
+import { retrato } from '/caras.js';
 import { FIGURAS, NOMBRES, aparece, caja, linea, rebote, suave, visto } from '/figuras.js';
 import { acomodar, componer, estiloDe, nivelar, VOLUMEN } from '/musica.js';
 export { MUSICAS, estiloDe } from '/musica.js';
@@ -111,7 +111,7 @@ const PINTA = {
   },
   agente(c, t, m, n) {
     const quien = retrato(['redactora', 'analista', 'investigador', 'estratega', 'demos'][n % 5]);
-    c.save(); c.imageSmoothingEnabled = false; const s = suave(t * 2); c.beginPath(); c.rect(-400, -400, 800, 590); c.clip(); c.drawImage(quien, -340, -262 + (1 - s) * 460 + Math.round(Math.sin(t * 3) * 1) * 7, 448, 448); c.restore();
+    c.save(); const s = suave(t * 2); c.beginPath(); c.rect(-400, -400, 800, 590); c.clip(); c.drawImage(quien, -350, -262 + (1 - s) * 460 + Math.sin(t * 3) * 5, 452, 452); c.restore();
     caja(c, -400, 178, 800, 34, 17, m.claro); caja(c, 92, 8, 300, 172, 18, m.fondo === NOCHE ? '#5b46a0' : NOCHE); caja(c, 108, 24, 268, 138, 8, '#2a1d4f'); for (let k = 0; k < 4; k++) caja(c, 126, 44 + k * 28, (120 + ((k * 53) % 90)) * suave((t * 1.1 - k * 0.5) * 1.5), 13, 6, k % 2 ? m.fuerte : '#cdbbff');
     aparece(c, 240, -160, (t - 0.8) * 2.4, () => { caja(c, -135, -85, 270, 150, 40, m.claro); c.fillStyle = m.claro; c.beginPath(); c.moveTo(-90, 50); c.lineTo(-150, 112); c.lineTo(-30, 60); c.fill(); visto(c, 0, -8, 42, (t - 1.2) * 2, '#2f8f5b'); });
   },

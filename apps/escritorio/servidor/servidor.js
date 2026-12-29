@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const EQUIPO = require('./agentes');
+const { equipoDe } = require('./agentes');
 const { ErrorRegla } = require('./reglas');
 const { Almacen, sumarDias } = require('./almacen');
 const { Motor } = require('./motor');
@@ -30,7 +30,7 @@ function estado(a, motor, claude, correo, contenido, sesion) {
   const n = (sql) => a.uno(sql).n;
   return {
     sesion: sesion?.ver() || null, fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null }, miVoz: miVoz.existe(), espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
-    listas: a.todos("SELECT p.*, e.nombre empresa, e.contacto, e.canal FROM pieza p JOIN empresa e ON e.id=p.empresa_id WHERE p.estado IN ('aprobada','enviando') AND p.tipo IN ('mensaje','propuesta') ORDER BY p.id"), encendido: !!a.leer('encendido'), videos: contenido ? videos.lista(a, contenido) : [], carpetaContenido: contenido, dia: a.dia, carpeta: a.carpeta, ajustes: a.ajustes, enviadosHoy: ap.enviadosHoy(a), equipo: EQUIPO, tareas, piezas,
+    listas: a.todos("SELECT p.*, e.nombre empresa, e.contacto, e.canal FROM pieza p JOIN empresa e ON e.id=p.empresa_id WHERE p.estado IN ('aprobada','enviando') AND p.tipo IN ('mensaje','propuesta') ORDER BY p.id"), encendido: !!a.leer('encendido'), videos: contenido ? videos.lista(a, contenido) : [], carpetaContenido: contenido, dia: a.dia, carpeta: a.carpeta, ajustes: a.ajustes, enviadosHoy: ap.enviadosHoy(a), equipo: equipoDe(a), agentes: a.leer('agentes') || [], oficina: a.leer('oficina') || null, tareas, piezas,
     hechas: Object.fromEntries(a.todos("SELECT agente, COUNT(*) n FROM tarea WHERE estado='hecha' GROUP BY agente").map((x) => [x.agente, x.n])),
     empresas: a.todos('SELECT id,nombre,sector,web,estado,puntuacion,canal,motivo FROM empresa ORDER BY id'),
     eventos: a.todos('SELECT * FROM (SELECT * FROM evento ORDER BY id DESC LIMIT 80) ORDER BY id'), chat: a.todos('SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 80) ORDER BY id'),

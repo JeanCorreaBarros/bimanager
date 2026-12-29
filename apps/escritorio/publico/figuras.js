@@ -1,5 +1,5 @@
 // Figuras animadas de los videos. Cada una ocupa un cuadro de 800 x 520 con el centro en 0,0 y no deja de moverse.
-import { retrato } from '/oficina.js';
+import { retrato } from '/caras.js';
 const NOCHE = '#1c1238', VIOLETA = '#6a3df0', BLANCO = '#ffffff', GRIS = '#a99bd4', PAPEL = '#f1edfb', VERDE = '#2f8f5b', SOL = '#ffc94d';
 /** Tono oscuro que se distingue también sobre los fondos oscuros. */
 const oscuro = (m) => ([NOCHE, '#0f3d3e'].includes(m.fondo) ? '#7d68c4' : NOCHE);
@@ -124,7 +124,7 @@ export const FIGURAS = {
   },
   equipo(c, t, m, n) {
     const L = [[-255, 40, 118], [0, -70, 140], [255, 40, 118]], q = ['redactora', 'analista', 'investigador', 'estratega', 'demos']; for (const [a, b] of [[0, 1], [1, 2]]) { const p = suave((t - 0.8 - a * 0.4) * 2); if (p > 0) linea(c, [[L[a][0], L[a][1]], [L[a][0] + (L[b][0] - L[a][0]) * p, L[a][1] + (L[b][1] - L[a][1]) * p]], m.claro, 16); }
-    L.forEach(([x, y, r], i) => aparece(c, x, y + Math.sin(t * 2.4 + i * 2) * 7, (t - i * 0.25) * 2.4, () => { bola(c, 0, 0, r, i === 1 ? m.fuerte : m.claro); c.save(); c.beginPath(); c.arc(0, 0, r - 13, 0, 7); c.fillStyle = '#e2daf5'; c.fill(); c.clip(); c.imageSmoothingEnabled = false; const s = r * 1.75; c.drawImage(retrato(q[(n + i * 2) % 5]), -s / 2, -s / 2 + r * 0.14, s, s); c.restore(); }));
+    L.forEach(([x, y, r], i) => aparece(c, x, y + Math.sin(t * 2.4 + i * 2) * 7, (t - i * 0.25) * 2.4, () => { bola(c, 0, 0, r, i === 1 ? m.fuerte : m.claro); c.save(); c.beginPath(); c.arc(0, 0, r - 13, 0, 7); c.fillStyle = '#e2daf5'; c.fill(); c.clip(); const s = r * 1.85; c.drawImage(retrato(q[(n + i * 2) % 5]), -s / 2, -s / 2 + r * 0.12, s, s); c.restore(); }));
     [[-150, -190], [165, -200], [0, 200]].forEach(([x, y], i) => aparece(c, x, y, (t - 1.4 - i * 0.4) * 2.4, () => { caja(c, -70, -36, 140, 72, 36, i % 2 ? SOL : m.claro); if (i === 2) visto(c, 0, 0, 22, (t - 2.5) * 2, VERDE); else for (let k = 0; k < 3; k++) bola(c, -30 + k * 30, -Math.max(0, Math.sin(t * 8 - k)) * 8, 9, NOCHE); }));
   },
   colegio(c, t, m) {

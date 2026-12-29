@@ -105,3 +105,34 @@ test('la app sabe qué se rechazó y qué espera, y solo retira lo que nadie dec
   await n.sincronizar(s, { ...vacio, retiradas: ['r1', 'r2', 'r3'] }); assert.equal(await de('r3'), undefined); assert.equal((await de('r1')).estado, 'rechazada'); assert.equal((await de('r2')).estado, 'aprobada');
   assert.equal((await n.esperan(await n.deApp((await entrar(B, 'cel')).llave))).length, 0, 'otra empresa no ve nada'); assert.equal((await entrar()).empresa.claude, 'clave');
 });
+const d = await import('../lib/diseno.js'), M = await import('../public/oficina/modelo.js');
+const nuevo = { nombre: 'Contadora', oficio: 'Ordena las cuentas', instrucciones: 'Habla en pesos', color: '#1fa39a', figura: 'gato', accesorio: 'gafas', diario: '', web: true };
+test('cada empresa arma su oficina y nadie más la cambia', async () => {
+  const a = await d.diseno(ver); assert.equal(a.version, 0); assert.equal(a.equipo.length, 9); assert.equal(M.revisarOficina(a.oficina), ''); const o = { pisos: [{ ...a.oficina.pisos[0], ancho: 18 }] };
+  for (const u of [equipo, ver]) { assert.throws(() => d.guardarOficina(u, o, 0), /no permite/); assert.throws(() => d.guardarAgente(u, null, nuevo), /no permite/); assert.throws(() => d.quitarAgente(u, 'demos'), /no permite/); }
+  assert.equal((await d.guardarOficina(dueno, o, 0)).version, 1); assert.equal((await d.diseno(ver)).oficina.pisos[0].ancho, 18); assert.equal((await d.diseno(otra)).oficina.pisos[0].ancho, 14);
+  await falla(d.guardarOficina(dueno, o, 0), /Otra persona/);
+  const p1 = o.pisos[0], uno = (c) => ({ pisos: [{ ...p1, ...c }] }), con = (c) => uno({ muebles: [{ ...p1.muebles[0], ...c }, ...p1.muebles.slice(1)] });
+  for (const [malo, re] of [[uno({ ancho: 2 }), /no es válido/], [uno({ piso: 'x' }), /no es válido/], [{ pisos: [] }, /no es válido/], [{ pisos: Array(6).fill(p1) }, /no es válido/], [con({ tipo: 'constructor' }), /no es válido/], [con({ x: 0.7 }), /medio/], [con({ x: 17 }), /sale|Atraviesa|Choca/], [uno({ muebles: [...p1.muebles, { ...p1.muebles[1], id: 'z9', agente: undefined }] }), /Choca/], [uno({ muebles: Array(141).fill(p1.muebles[0]) }), /no es válido/], [null, /no es válido/]]) assert.throws(() => d.guardarOficina(dueno, malo, 1), re);
+});
+test('los agentes se cambian y se agregan; los nueve de siempre no se pierden', async () => {
+  const { clave } = await d.guardarAgente(dueno, null, nuevo); assert.match(clave, /^p[0-9a-f]{12}$/); let e = await d.diseno(ver); assert.equal(e.equipo.length, 10); assert.ok(e.oficina.pisos.some((p) => p.muebles.some((m) => m.agente === clave)), 'tiene puesto'); assert.equal(M.revisarOficina(e.oficina), '');
+  await falla(d.guardarAgente(dueno, null, { ...nuevo, nombre: 'contadora' }), /Ya hay/); await falla(d.guardarAgente(dueno, 'nadie', { ...nuevo, nombre: 'Zeta' }), /no existe/); assert.throws(() => d.guardarAgente(dueno, null, { ...nuevo, nombre: '' }), /nombre/); assert.throws(() => d.guardarAgente(dueno, null, { ...nuevo, instrucciones: 'x'.repeat(1501) }), /1500/);
+  await d.guardarAgente(dueno, 'redactora', { ...nuevo, nombre: 'Sofía', diario: 'algo' }); const r = (await d.diseno(ver)).equipo.find((a) => a.clave === 'redactora'); assert.equal(r.nombre, 'Sofía'); assert.deepEqual([r.web, r.diario, r.propio], [false, '', false]);
+  await d.quitarAgente(dueno, 'redactora'); assert.equal((await d.diseno(ver)).equipo.find((a) => a.clave === 'redactora').nombre, 'Redactora'); await falla(d.quitarAgente(dueno, 'directora'), /no existe/);
+  const s = await n.deApp((await entrar()).llave, true), app = await d.disenoApp(s); assert.equal((await n.latido(s, {})).diseno, app.version); assert.equal(app.agentes[0].instrucciones, 'Habla en pesos');
+  const inf = { externo: 'i1', clave, titulo: 'Cuentas', texto: 'Todo al día', fecha: new Date().toISOString() }, ag = (c) => ({ clave: c, nombre: c, oficio: '', estado: 'libre', tarea: '', avance: null });
+  await n.sincronizar(s, { ...vacio, informes: [inf, inf], agentes: [ag('directora'), ag(clave)] }); await n.sincronizar(s, { ...vacio, agentes: [ag('directora')] }); assert.equal((await d.informes(ver)).length, 1); assert.equal((await d.informes(otra)).length, 0); assert.deepEqual((await n.oficina(ver)).agentes.map((a) => a.clave), ['directora']);
+  await d.quitarAgente(dueno, clave); e = await d.diseno(ver); assert.equal(e.equipo.length, 9); assert.ok(!e.oficina.pisos.some((p) => p.muebles.some((m) => m.agente === clave)));
+  const mios = []; for (let i = 0; i < 12; i++) mios.push((await d.guardarAgente(dueno, null, { ...nuevo, nombre: 'Agente ' + i })).clave); await falla(d.guardarAgente(dueno, null, nuevo), /hasta 12/); assert.equal(M.revisarOficina((await d.diseno(ver)).oficina), ''); for (const c of mios) await d.quitarAgente(dueno, c);
+});
+
+test('se ve quién está activo ahora y dónde, sin correos en la app', async () => {
+  await n.crearClave((await n.invitarUsuario(dueno, { nombre: 'Persona', correo: 'p@ejemplo.com', rol: 'equipo' })).llave, C); const equipo = await yo(A, 'p@ejemplo.com');
+  const de = async (c) => (await n.usuarios(ver)).find((u) => u.correo === c);
+  const ent = await n.entrarWeb({ codigo: A, correo: 'p@ejemplo.com', clave: C, ip }); assert.deepEqual((await de('p@ejemplo.com')).donde, ['panel']);
+  await q("UPDATE sesion SET visto=now()-interval '3 minutes' WHERE usuario_id=$1", [equipo.id]); let u = await de('p@ejemplo.com'); assert.deepEqual(u.donde, []); assert.ok(u.visto, 'guarda la última señal');
+  assert.equal(await n.presente(ent.llave), true); assert.deepEqual((await de('p@ejemplo.com')).donde, ['panel']); assert.equal(await n.presente('otra'), false);
+  await n.salir(ent.llave); assert.deepEqual((await de('p@ejemplo.com')).donde, []); assert.equal(await n.presente(ent.llave), false);
+  const l = await n.personas(equipo); assert.equal(l.find((x) => x.yo).nombre, equipo.nombre); assert.ok(!JSON.stringify(l).includes('@')); assert.ok(!(await n.usuarios(otra)).some((x) => x.id === equipo.id), 'cada empresa ve solo su gente');
+});

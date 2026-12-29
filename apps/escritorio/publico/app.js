@@ -1,4 +1,5 @@
-import { crearOficina, retrato, COLORES } from '/oficina.js';
+import { crearOficina, retrato } from '/oficina/oficina.js';
+import { conPuestos, equipoCon, oficinaBase } from '/oficina/modelo.js';
 import { ANCHO, ALTO, DIBUJOS, VOCES, MUSICAS, estiloDe, loQueDice, preparar, prepararGrabacion, conVoz, sonido, listo, dibujar, exportar, exportarImagenes, dibujarPagina, paginasDe, altoDe } from '/video.js';
 const $ = (s) => document.querySelector(s);
 /** Crea elementos sin interpretar HTML: los textos de terceros siempre se muestran como texto. */
@@ -127,16 +128,28 @@ const cabeza = (t, p, ...extra) => h('div', { class: 'cabeza' }, h('div', {}, h(
 const abrir = (id) => h('button', { type: 'button', class: 'enlace', onclick: () => verFicha(id) }, S.empresas.find((e) => e.id === id)?.nombre || 'Ver empresa');
 
 // ---------- Oficina ----------
+/** Si una persona con acceso está activa ahora. No es un agente: no ocupa puesto. */
+function senal(u) {
+  if (u.invitada) return 'Invitación sin aceptar'; if (u.donde.length) return `Activo ahora, ${u.donde.map((d) => ({ panel: 'en el panel', escritorio: 'en la app del computador', movil: 'en el celular' })[d]).join(' y ')}`; if (!u.visto) return 'Inactivo, sin entrar todavía';
+  const m = Math.max(1, Math.round((Date.now() - Date.parse(u.visto)) / 60000)); return `Inactivo, hace ${m < 60 ? cta(m, 'minuto', 'minutos') : m < 1440 ? cta(Math.round(m / 60), 'hora', 'horas') : cta(Math.round(m / 1440), 'día', 'días')}`;
+}
+const VERBO = { repartir: 'Repartiendo', resumir: 'Resumiendo', buscar: 'Buscando', analizar: 'Analizando', puntuar: 'Puntuando', ofertar: 'Eligiendo oferta', redactar: 'Escribiendo', revisar: 'Revisando', contenido: 'Creando contenido', demo: 'Preparando muestra', preparar: 'Preparando reunión', proponer: 'Haciendo propuesta', encargo: 'Trabajando' };
 function verOficina(main) {
   main.className = 'oficina';
-  const canvas = h('canvas', { role: 'img', 'aria-label': 'Oficina con los nueve agentes. La pestaña Equipo dice qué hace cada uno.' }), invita = h('div'), espera = h('div'), escena = h('div', { class: 'escena' }, canvas, invita, espera);
+  const plano = h('div', { class: 'plano' }), invita = h('div'), espera = h('div'), escena = h('div', { class: 'escena' }, plano, invita, espera);
   const rollo = h('div', { class: 'rollo' }), entrada = h('input', { placeholder: 'Escribe a la Directora', 'aria-label': 'Mensaje para la Directora', maxlength: 1000 });
   const decir = h('form', { class: 'decir', onsubmit: async (e) => { e.preventDefault(); const t = entrada.value.trim(); if (t && await pedir('/api/chat', { texto: t })) entrada.value = ''; } }, entrada, h('button', { class: 'principal' }, 'Enviar'));
   let pes = 'chat', elegido = null;
   const elegir = (id) => { elegido = id; oficina.elegir(id); if (id) pes = 'equipo'; firma = null; poner(); };
   const tabs = h('div', { class: 'pestanas', role: 'tablist' }, [['chat', 'Directora'], ['equipo', 'Equipo'], ['registro', 'Actividad']].map(([k, t]) => h('button', { type: 'button', role: 'tab', 'data-p': k, onclick: () => { pes = k; firma = null; poner(); } }, t)));
   main.append(escena, h('aside', { class: 'lado', 'aria-label': 'Equipo' }, tabs, rollo, decir));
-  oficina = crearOficina(canvas, { alElegir: elegir }); window.__oficina = oficina;
+  const of = crearOficina(plano, { alElegir: (id) => elegir(id && id === elegido ? null : id), logo: '/logo.png' }); let armada = '', visto = null;
+  oficina = { elegir: of.elegir, inspeccionar: of.inspeccionar, actualizar() {
+    const f = JSON.stringify([S.oficina, S.agentes]); if (f !== armada) { armada = f; const l = equipoCon(S.agentes); of.poner(conPuestos(S.oficina || oficinaBase(), l.map((a) => a.clave)), l); }
+    const max = S.eventos.at(-1)?.id || 0, entregas = visto == null ? [] : S.eventos.filter((e) => e.id > visto && Date.now() - Date.parse(e.fecha) < 8000 && ['entrega', 'devuelta'].includes(e.tipo) && e.agente && e.para).map((e) => ({ de: e.agente, para: e.para, texto: e.tipo === 'devuelta' ? 'Hay que corregir esto' : 'Te paso este trabajo' })); visto = max;
+    const en = (...e) => S.empresas.filter((x) => e.includes(x.estado)).length;
+    of.actualizar({ encendido: S.encendido, reunion: S.encendido && S.tareas.some((t) => t.tipo === 'repartir'), entregas, agentes: Object.fromEntries(S.encendido ? S.tareas.filter((t) => t.estado === 'en_curso').map((t) => [t.agente, { verbo: VERBO[t.tipo] || 'Trabajando', titulo: t.titulo }]) : []), tablero: [['En estudio', en('encontrada', 'analizada', 'puntuada', 'con_oferta', 'en_revision')], ['Por aprobar', S.piezas.length], ['Contactadas', en('contactada', 'seguimiento')], ['Ganadas', en('ganada')]] });
+  } }; window.__oficina = oficina;
   let firma = null;
   const pinInvita = bloque(invita, (v) => v && h('div', { class: 'invita' }, h('b', {}, v === 'nuevo' ? 'La oficina está lista' : 'Hay trabajo guardado'), h('p', {}, v === 'nuevo' ? real() ? `Al encenderla, cada día de trabajo buscará ${cta(S.ajustes.metas.empresasPorDia, 'empresa real', 'empresas reales')} en ${S.ajustes.empresa.pais} y preparará ${cta(S.ajustes.metas.contenidosPorDia + S.ajustes.metas.extrasPorDia, 'publicación', 'publicaciones')} para tus redes. Usa tu plan de Claude y no contacta a nadie.` : 'Enciéndela y el equipo buscará 10 empresas ficticias.' : 'Enciéndela para seguir donde quedó.'), h('button', { type: 'button', class: 'principal', onclick: () => pedir('/api/encender', { si: true }) }, 'Encender oficina')));
   const pinEspera = bloque(espera, (e) => e && h('div', { class: 'espera', role: 'status' }, `${e.motivo} `, e.hasta ? `Sigue solo a las ${hora(e.hasta)}.` : 'Apaga y enciende cuando esté resuelto.'));
@@ -146,11 +159,11 @@ function verOficina(main) {
     pinInvita(S.encendido ? null : !S.empresas.length ? 'nuevo' : S.tareas.length ? 'sigue' : null);
     for (const b of tabs.children) b.setAttribute('aria-selected', b.dataset.p === pes);
     decir.hidden = pes !== 'chat'; decir.style.display = pes === 'chat' ? '' : 'none';
-    const datos = pes === 'chat' ? [S.modo, S.chat, S.hablando] : pes === 'equipo' ? [elegido, S.encendido, S.hechas, S.tareas.map((t) => [t.id, t.estado])] : S.eventos.at(-1)?.id, f = pes + JSON.stringify(datos);
+    const datos = pes === 'chat' ? [S.modo, S.chat, S.hablando] : pes === 'equipo' ? [S.sesion?.personas?.map((u) => [u.nombre, senal(u)]), elegido, S.agentes, S.encendido, S.hechas, S.tareas.map((t) => [t.id, t.estado])] : S.eventos.at(-1)?.id, f = pes + JSON.stringify(datos);
     if (f === firma) return; const cambio = firma === null || pes === 'chat'; firma = f;
     if (pes === 'chat') rollo.replaceChildren(...(S.chat.length ? [...S.chat.map((c) => h('div', { class: `burbuja ${c.de}` }, c.texto)), ...(S.hablando ? [h('div', { class: 'burbuja' }, 'Escribiendo…')] : [])] : [h('p', { class: 'tenue' }, real() ? 'Dale órdenes con tus palabras. Por ejemplo: "busca fábricas en Medellín y Cali" o "¿cómo vamos?".' : 'Prueba con "empieza", "resumen", "pausa" o "prepara contenido".')]));
-    if (pes === 'equipo') rollo.replaceChildren(...(S.uso ? [h('p', { class: 'tenue' }, `Plan de Claude usado: ${Object.entries(S.uso).map(([k, v]) => `${Math.round(v.uso * 100)} % ${k === 'five_hour' ? 'de estas 5 horas' : 'de la semana'}`).join(' y ')}. Incluye lo que uses tú.`)] : []), ...S.equipo.map((a) => { const mias = S.tareas.filter((t) => t.agente === a.id), t = mias.find((x) => x.estado === 'en_curso'), cara = retrato(a.id); cara.style.background = COLORES[a.id] + '40'; const n = S.hechas[a.id] || 0;
-      return h('button', { type: 'button', class: 'miembro', 'aria-pressed': elegido === a.id, onclick: () => elegir(elegido === a.id ? null : a.id) }, cara, h('span', {}, h('b', {}, a.nombre), h('small', {}, t && S.encendido ? t.titulo : S.encendido ? 'Sin tareas, descansando' : 'Oficina apagada'), elegido === a.id && [h('small', {}, a.oficio + '.'), h('small', {}, `${cta(n, 'tarea hecha', 'tareas hechas')}, ${mias.length} en cola.`), h('small', {}, `Permisos: ${a.herramientas.map((x) => x.replaceAll('_', ' ')).join(', ')}. No puede enviar.`)])); }));
+    if (pes === 'equipo') rollo.replaceChildren(...(S.uso ? [h('p', { class: 'tenue' }, `Plan de Claude usado: ${Object.entries(S.uso).map(([k, v]) => `${Math.round(v.uso * 100)} % ${k === 'five_hour' ? 'de estas 5 horas' : 'de la semana'}`).join(' y ')}. Incluye lo que uses tú.`)] : []), ...S.equipo.map((a) => { const mias = S.tareas.filter((t) => t.agente === a.id), t = mias.find((x) => x.estado === 'en_curso'), mira = equipoCon(S.agentes).find((x) => x.clave === a.id), cara = retrato(mira, { px: 160 }); cara.style.background = mira.color + '33'; const n = S.hechas[a.id] || 0;
+      return h('button', { type: 'button', class: 'miembro', 'aria-pressed': elegido === a.id, onclick: () => elegir(elegido === a.id ? null : a.id) }, cara, h('span', {}, h('b', {}, a.nombre), h('small', {}, t && S.encendido ? t.titulo : S.encendido ? 'Sin tareas, descansando' : 'Oficina apagada'), elegido === a.id && [h('small', {}, a.oficio + '.'), h('small', {}, `${cta(n, 'tarea hecha', 'tareas hechas')}, ${mias.length} en cola.`), h('small', {}, `Permisos: ${a.herramientas.map((x) => x.replaceAll('_', ' ')).join(', ')}. No puede enviar.`)])); }), S.sesion && h('div', { class: 'acciones' }, h('button', { type: 'button', onclick: () => pedir('/api/sesion/panel', {}) }, 'Editar oficina y equipo en el panel')), S.sesion?.personas?.length && h('section', { class: 'personas' }, h('h3', {}, 'Usuarios con acceso'), h('ul', {}, S.sesion.personas.map((u) => h('li', { class: u.donde.length && 'activa' }, h('i', { 'aria-hidden': 'true' }, u.nombre.trim()[0]?.toUpperCase() || ''), h('span', {}, h('b', {}, `${u.nombre}${u.yo ? ' (tú)' : ''}`), h('small', {}, senal(u))))))));
     if (pes === 'registro') rollo.replaceChildren(h('ul', { class: 'registro' }, S.eventos.filter((e) => e.tipo !== 'entrega').reverse().map((e) => h('li', {}, h('time', {}, `${fecha(e.dia, { day: 'numeric', month: 'short' })}, ${hora(e.fecha)}`), e.texto))));
     if (cambio) rollo.scrollTop = pes === 'chat' ? 1e6 : 0;
   }

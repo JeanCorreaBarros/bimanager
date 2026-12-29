@@ -5,7 +5,7 @@ import { ROLES, puede } from './permisos.js';
 
 const DIAS_WEB = 14, DIAS_APP = 90, DIAS_INVITACION = 7;
 export const horasSinInternet = () => Math.min(168, Math.max(1, Number(process.env.HORAS_SIN_INTERNET) || 24));
-const anotar = (c, empresa, quien, accion) => c('INSERT INTO bitacora(empresa_id,quien,accion) VALUES($1,$2,$3)', [empresa, quien, accion]);
+export const anotar = (c, empresa, quien, accion) => c('INSERT INTO bitacora(empresa_id,quien,accion) VALUES($1,$2,$3)', [empresa, quien, accion]);
 const uuid = (v) => { if (!/^[0-9a-f-]{36}$/i.test(String(v))) throw new Aviso('No existe.', 404); return v; };
 const numero = (v) => { if (!/^\d{1,15}$/.test(String(v))) throw new Aviso('No existe.', 404); return v; };
 
@@ -18,7 +18,7 @@ async function contar(clave, tope, minutos) {
 async function abrirSesion(usuario, dias, equipo = null) {
   const t = llave();
   await q('DELETE FROM sesion WHERE vence<now()'); await q('DELETE FROM intento WHERE hasta<now()');
-  await q("INSERT INTO sesion(huella,usuario_id,equipo_id,vence) VALUES($1,$2,$3,now()+$4*interval '1 day')", [huella(t), usuario, equipo, dias]);
+  await q("INSERT INTO sesion(huella,usuario_id,equipo_id,vence,visto) VALUES($1,$2,$3,now()+$4*interval '1 day',now())", [huella(t), usuario, equipo, dias]); await q('UPDATE usuario SET visto=now() WHERE id=$1', [usuario]);
   return t;
 }
 async function identificar({ codigo, correo, clave, ip }) {
@@ -41,6 +41,8 @@ export async function deSesion(t) {
   return uno(`SELECT u.id, u.nombre, u.correo, u.rol, u.maestro, u.empresa_id, e.codigo, e.nombre AS empresa, e.propia, e.claude FROM sesion s JOIN usuario u ON u.id=s.usuario_id JOIN empresa e ON e.id=u.empresa_id
     WHERE s.huella=$1 AND s.vence>now() AND s.equipo_id IS NULL AND e.activa`, [huella(t)]);
 }
+/** Señal de que la persona tiene el panel a la vista. Sin sesión válida devuelve false. */
+export async function presente(t) { const yo = await deSesion(t); if (!yo) return false; await q('UPDATE sesion SET visto=now() WHERE huella=$1', [huella(t)]); await q('UPDATE usuario SET visto=now() WHERE id=$1', [yo.id]); return true; }
 export const salir = (t) => q('DELETE FROM sesion WHERE huella=$1', [huella(t || '')]);
 
 export const hayMaestro = async () => !!(await uno('SELECT 1 FROM usuario WHERE maestro'));
@@ -127,7 +129,7 @@ export async function reinvitarDueno(yo, codigo) {
 }
 
 /* ---------- Panel de una empresa ---------- */
-const exigir = (yo, permiso) => { if (!yo || !puede(yo.rol, permiso)) throw new Aviso('Tu tipo de usuario no permite hacer esto.', 403); };
+export const exigir = (yo, permiso) => { if (!yo || !puede(yo.rol, permiso)) throw new Aviso('Tu tipo de usuario no permite hacer esto.', 403); };
 const PIEZA = "SELECT p.id,p.tipo,p.titulo,p.detalle,p.asunto,p.cuerpo,p.estado,p.decidida_por,p.decidida_en,p.enviada_en,p.creada,p.cliente_externo,c.nombre cliente,c.estado='no_contactar' baja FROM pieza p LEFT JOIN cliente c ON c.empresa_id=p.empresa_id AND c.externo=p.cliente_externo";
 /** Primero todo lo que espera decisión; después, lo último decidido. */
 export async function piezas(yo) { exigir(yo, 'ver'); return q(PIEZA + " WHERE p.empresa_id=$1 ORDER BY (p.estado='por_aprobar') DESC, CASE WHEN p.estado='por_aprobar' THEN p.id END, p.decidida_en DESC LIMIT 200", [yo.empresa_id]); }
@@ -179,7 +181,15 @@ export async function clientes(yo, { buscar = '', estado = '', ciudad = '' } = {
   const b = String(buscar).slice(0, 80).replace(/[\\%_]/g, '\\$&');
   return q(`SELECT id,externo,nombre,ciudad,sector,estado,ultimo_contacto,sigue,aprobo FROM cliente WHERE empresa_id=$1 AND ($2='' OR nombre ILIKE '%'||$2||'%') AND ($3='' OR estado=$3) AND ($4='' OR ciudad=$4) ORDER BY actualizado DESC, id DESC LIMIT ${todos ? 100000 : 500}`, [yo.empresa_id, b, String(estado), String(ciudad)]);
 }
-export async function usuarios(yo) { exigir(yo, 'ver'); return q('SELECT id,nombre,correo,rol,maestro,ultima_entrada,clave IS NOT NULL activo FROM usuario WHERE empresa_id=$1 ORDER BY creado', [yo.empresa_id]); }
+/** donde: en qué está ahora mismo (panel, escritorio, movil). Vacío si no hay señal en los últimos 2 minutos. */
+export async function usuarios(yo) {
+  exigir(yo, 'ver');
+  return q(`SELECT u.id,u.nombre,u.correo,u.rol,u.maestro,u.ultima_entrada,u.visto,u.clave IS NOT NULL activo,
+    COALESCE((SELECT jsonb_agg(DISTINCT COALESCE(k.tipo,'panel')) FROM sesion s LEFT JOIN equipo k ON k.id=s.equipo_id WHERE s.usuario_id=u.id AND s.vence>now() AND s.visto>now()-interval '2 minutes'),'[]'::jsonb) donde
+    FROM usuario u WHERE u.empresa_id=$1 ORDER BY u.creado`, [yo.empresa_id]);
+}
+/** Las personas de la empresa para la app: sin correos. */
+export const personas = async (s) => (await usuarios(s)).map((u) => ({ nombre: u.nombre, rol: u.rol, yo: u.id === s.id, invitada: !u.activo, donde: u.donde, visto: u.visto }));
 export async function invitarUsuario(yo, d) {
   exigir(yo, 'administrar'); const n = texto(d.nombre, 'el nombre'), c = correoValido(d.correo); if (!Object.hasOwn(ROLES, d.rol)) throw new Aviso('Elige el tipo de usuario.');
   return tx(async (x) => {
@@ -250,9 +260,9 @@ export async function deApp(t, soloQuienTrabaja = false) {
 }
 export async function latido(s, estado) {
   await q("UPDATE equipo SET visto=now(),estado=$2::jsonb WHERE id=$1", [s.equipo_id, JSON.stringify(estado)]);
-  await q("UPDATE sesion SET vence=now()+$2*interval '1 day' WHERE equipo_id=$1", [s.equipo_id, DIAS_APP]);
+  await q("UPDATE sesion SET visto=now(),vence=now()+$2*interval '1 day' WHERE equipo_id=$1", [s.equipo_id, DIAS_APP]); await q('UPDATE usuario SET visto=now() WHERE id=$1', [s.id]);
   const o = s.trabaja ? await uno("SELECT count(*)::int n FROM orden WHERE empresa_id=$1 AND estado='en_espera'", [s.empresa_id]) : { n: 0 };
-  return { activa: true, trabaja: s.trabaja, rol: s.rol, claude: s.claude, ordenes: o.n, validoHasta: plazo() };
+  return { activa: true, trabaja: s.trabaja, rol: s.rol, claude: s.claude, ordenes: o.n, diseno: (await uno('SELECT version FROM diseno WHERE empresa_id=$1', [s.empresa_id]))?.version || 0, personas: await personas(s), validoHasta: plazo() };
 }
 /** Entrega la orden en curso de este computador (si se cortó) o la siguiente de la fila. Nunca la misma a dos. */
 export const tomarOrden = (s) => tx(async (x) => {
@@ -273,6 +283,9 @@ export const sincronizar = (s, d) => tx(async (x) => {
   for (const [i, g] of d.agentes.entries()) await x(`INSERT INTO agente(empresa_id,clave,nombre,oficio,estado,tarea,avance,orden) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
     ON CONFLICT(empresa_id,clave) DO UPDATE SET nombre=excluded.nombre,oficio=excluded.oficio,estado=excluded.estado,tarea=excluded.tarea,avance=excluded.avance,orden=excluded.orden,actualizado=now()`, [s.empresa_id, g.clave, g.nombre, g.oficio, g.estado, g.tarea, g.avance, i]);
   for (const v of d.actividad) await x('INSERT INTO actividad(empresa_id,externo,agente,texto,fecha) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [s.empresa_id, v.externo, v.agente, v.texto, v.fecha]);
+  for (const v of d.informes || []) await x('INSERT INTO informe(empresa_id,externo,clave,titulo,texto,fecha) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING', [s.empresa_id, v.externo, v.clave, v.titulo, v.texto, v.fecha]);
+  // Quien ya no está en el equipo sale de la lista en vivo.
+  if (d.agentes.length) await x('DELETE FROM agente WHERE empresa_id=$1 AND NOT (clave=ANY($2))', [s.empresa_id, d.agentes.map((g) => g.clave)]);
   if (d.actividad.length) await x("DELETE FROM actividad WHERE empresa_id=$1 AND fecha<now()-interval '90 days'", [s.empresa_id]);
   if (d.resumen) await x('INSERT INTO resumen VALUES($1,$2::jsonb,now()) ON CONFLICT(empresa_id) DO UPDATE SET datos=excluded.datos,actualizado=now()', [s.empresa_id, JSON.stringify(d.resumen)]);
 });

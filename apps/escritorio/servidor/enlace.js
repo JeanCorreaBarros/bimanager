@@ -1,7 +1,7 @@
 'use strict';
 // Lleva al panel lo que pasa en la oficina y trae lo que las personas decidieron allí.
 // No aprueba nada por su cuenta: solo cumple la decisión de una persona, con el texto exacto que aprobó.
-const crypto = require('node:crypto'), { ErrorRegla } = require('./reglas'), { estadoPlan } = require('./plan'), EQUIPO = require('./agentes'), ap = require('./aprobacion');
+const crypto = require('node:crypto'), { ErrorRegla } = require('./reglas'), { estadoPlan } = require('./plan'), { equipoDe } = require('./agentes'), ap = require('./aprobacion');
 const { FORMATOS } = require('./contenido'), { FUERA } = require('./herramientas');
 const corto = (v, n) => String(v ?? '').replace(/\u0000/g, '').trim().slice(0, n).trim(), MAX_TEXTO = 5000, REINTENTO = 5 * 60000;
 const ESTADO = { contactada: 'contactada', seguimiento: 'contactada', reunion: 'con_reunion', propuesta: 'con_reunion', ganada: 'ganada', perdida: 'descartada', descartada: 'descartada', excluida: 'no_contactar' };
@@ -15,12 +15,21 @@ class Enlace {
   num(id) { return `${this.base}-${id}`; }
   parar() { this.cerrado = true; }
   async ciclo(latido) {
+    const gente = JSON.stringify(latido.personas || []); if (gente !== this.gente) { this.gente = gente; this.personas = latido.personas || []; this.o.avisar(); }
     if (latido.ordenes || !this.revisada) this.orden();
-    if (!this.copiar) return;
+    try { await this.vestir(latido.diseno); } catch (e) { if (this.cerrado) return; if (e.bloqueada || e.vencida || e.sinRed) throw e; console.error('Oficina:', e.message); }
+    if (!this.copiar || this.cerrado) return;
     try { await this.traer(); if (!this.cerrado) await this.llevar(); this.aviso = ''; } catch (e) {
       if (this.cerrado) return; if (e.bloqueada || e.vencida || e.sinRed) throw e; // de eso se ocupa el portero
       console.error('Panel:', e.message); this.aviso = 'El panel no recibió los últimos cambios.';
     }
+  }
+
+  /** Trae la oficina y el equipo que se armaron en el panel, solo cuando cambian. */
+  async vestir(version) {
+    if (version == null || version === this.a.leer('diseno')) return; const d = await this.panel.pedir('diseno'); if (this.cerrado) return;
+    this.a.tx(() => { this.a.guardar('oficina', d.oficina); this.a.guardar('agentes', d.agentes); this.a.guardar('diseno', d.version); const hay = new Set(equipoDe(this.a).map((x) => x.id)); for (const t of this.a.todos("SELECT id,agente FROM tarea WHERE tipo='encargo' AND estado IN ('pendiente','en_curso')")) if (!hay.has(t.agente)) this.a.hacer("UPDATE tarea SET estado='cancelada' WHERE id=?", t.id); });
+    this.o.avisar();
   }
 
   // ---------- Órdenes ----------
@@ -80,19 +89,20 @@ class Enlace {
 
   // ---------- Avance ----------
   async llevar() {
-    const { a } = this, nuevos = (tipo, l) => l.filter((x) => { const k = `${tipo}:${x.externo ?? x.clave}`, h = JSON.stringify(x); if (this.vistos.get(k) === h) return false; x._ = [k, h]; return true; });
+    const { a } = this, equipo = equipoDe(this.a), nuevos = (tipo, l) => l.filter((x) => { const k = `${tipo}:${x.externo ?? x.clave}`, h = JSON.stringify(x); if (this.vistos.get(k) === h) return false; x._ = [k, h]; return true; });
     const clientes = nuevos('c', a.todos('SELECT id FROM empresa ORDER BY id').map(({ id }) => this.cliente(a.empresa(id)))), piezas = nuevos('p', a.todos("SELECT * FROM pieza WHERE estado='por_aprobar' ORDER BY id").filter((p) => corto(p.cuerpo, 1) && p.cuerpo.trim().length <= MAX_TEXTO).map((p) => this.pieza(p)));
     const desde = a.leer('panel:evento') ?? Math.max(0, (a.uno('SELECT MAX(id) n FROM evento').n || 0) - 200), eventos = a.todos("SELECT id,fecha,agente,texto FROM evento WHERE id>? ORDER BY id LIMIT 200", desde);
-    const actividad = eventos.filter((e) => corto(e.texto, 1)).map((e) => ({ externo: this.num(e.id), agente: EQUIPO.find((x) => x.id === e.agente)?.nombre || '', texto: corto(e.texto, 500), fecha: e.fecha }));
+    const actividad = eventos.filter((e) => corto(e.texto, 1)).map((e) => ({ externo: this.num(e.id), agente: equipo.find((x) => x.id === e.agente)?.nombre || '', texto: corto(e.texto, 500), fecha: e.fecha }));
+    const informes = nuevos('i', a.todos("SELECT id,agente,datos,terminada FROM tarea WHERE tipo='encargo' AND estado='hecha' ORDER BY id DESC LIMIT 40").map((t) => { const { informe: i } = JSON.parse(t.datos); return i && { externo: this.num(t.id), clave: t.agente, titulo: corto(i.titulo, 200) || 'Informe', texto: corto(i.texto, 6000), fecha: t.terminada }; }).filter(Boolean));
     const agentes = this.agentes(), plan = estadoPlan(a).metas, meta = (i) => [plan[i].llevas, plan[i].meta].map((n) => Math.min(9999, Math.max(0, Math.round(n)))), resumen = { nuevas: meta(0), mensajes: meta(1), reels: meta(2), reuniones: meta(4) };
     const fijo = JSON.stringify([agentes, resumen]), retiradas = this.retirar || [];
-    if (!clientes.length && !piezas.length && !eventos.length && !retiradas.length && fijo === this.fijo) return;
+    if (!clientes.length && !piezas.length && !eventos.length && !informes.length && !retiradas.length && fijo === this.fijo) return;
     const sin = (l) => l.map(({ _, ...x }) => x);
     for (let c = 0, p = 0, primero = true; primero || c < clientes.length || p < piezas.length; primero = false) {
       // Primero las empresas y después sus mensajes.
       const lc = clientes.slice(c, c + 200), lp = c + lc.length >= clientes.length ? piezas.slice(p, p + 50) : []; c += lc.length; p += lp.length;
-      await this.panel.pedir('sincronizar', { clientes: sin(lc), piezas: sin(lp), ...(primero ? { agentes, actividad, resumen, retiradas } : {}) }); if (this.cerrado) return;
-      for (const x of [...lc, ...lp]) this.vistos.set(...x._);
+      await this.panel.pedir('sincronizar', { clientes: sin(lc), piezas: sin(lp), ...(primero ? { agentes, actividad, resumen, retiradas, informes: sin(informes) } : {}) }); if (this.cerrado) return;
+      for (const x of [...lc, ...lp, ...(primero ? informes : [])]) this.vistos.set(...x._);
       if (primero) { this.fijo = fijo; if (eventos.length) a.guardar('panel:evento', eventos.at(-1).id); }
     }
   }
@@ -107,7 +117,7 @@ class Enlace {
   }
   agentes() {
     const { a } = this, activos = new Map(a.todos("SELECT agente,titulo FROM tarea WHERE estado='en_curso' ORDER BY id DESC").map((t) => [t.agente, t.titulo])), pausa = !a.leer('encendido') || !!a.leer('espera');
-    return EQUIPO.map((x) => { const t = !pausa && activos.get(x.id); return { clave: x.id, nombre: x.nombre, oficio: x.oficio, estado: pausa ? 'pausa' : t ? 'trabajando' : 'libre', tarea: corto(t || '', 300), avance: null }; });
+    return equipoDe(a).map((x) => { const t = !pausa && activos.get(x.id); return { clave: x.id, nombre: x.nombre, oficio: x.oficio, estado: pausa ? 'pausa' : t ? 'trabajando' : 'libre', tarea: corto(t || '', 300), avance: null }; });
   }
 }
 module.exports = { Enlace };

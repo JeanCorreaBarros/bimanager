@@ -1,0 +1,19 @@
+.o3d{position:relative;overflow:hidden;touch-action:pan-y;font-family:inherit}
+.o3d>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.o3d-nombres{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.o3d-nombre{position:absolute;left:0;top:0;display:flex;align-items:center;gap:7px;max-width:230px;margin:0;padding:4px 10px 4px 8px;border:0;border-radius:10px;background:rgb(255 255 255/.94);color:#23202f;box-shadow:0 3px 12px rgb(60 45 110/.16);font:600 12.5px/1.25 inherit;font-family:inherit;text-align:left;pointer-events:auto;cursor:pointer}
+.o3d-nombre:hover:not(:disabled),.o3d-nombre.foco{background:#fff;z-index:2}
+.o3d-nombre.foco{box-shadow:0 0 0 2px #6d4df2,0 4px 14px rgb(60 45 110/.2)}
+.o3d-nombre:active:not(:disabled){transform:none}
+.o3d-nombre i{flex:none;width:9px;height:9px;border-radius:50%}
+.o3d-nombre b{display:block;font-weight:700;white-space:nowrap}
+.o3d-nombre small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#5d586e;font-size:11.5px;font-weight:600}
+.o3d-mando{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.o3d-mando button{width:38px;height:38px;padding:0;border:0;border-radius:12px;background:#fff;color:#23202f;box-shadow:0 3px 12px rgb(60 45 110/.16);font:600 20px/1 inherit;cursor:pointer}
+.o3d-aviso{position:absolute;inset:0;display:grid;place-content:center;margin:0;padding:24px;text-align:center;color:#5d586e}
+.o3d-pisos{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 74px);padding:4px;border-radius:14px;background:#fff;box-shadow:0 3px 12px rgb(60 45 110/.16)}
+.o3d-pisos[hidden]{display:none}
+.o3d-pisos button{min-height:36px;margin:0;padding:0 13px;border:0;border-radius:10px;background:none;color:#5d586e;font:700 14px/1 inherit;font-family:inherit;cursor:pointer}
+.o3d-pisos button:hover{background:#f3f0fc}
+.o3d-pisos button[aria-pressed=true]{background:#6d4df2;color:#fff}
+.o3d-piso{position:absolute;left:0;top:0;color:#5d586e;font-size:14px;font-weight:700;white-space:nowrap}

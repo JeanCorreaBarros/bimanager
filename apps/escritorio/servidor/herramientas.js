@@ -1,17 +1,23 @@
 'use strict';
 // Todo lo que un agente puede hacer. No hay ninguna herramienta para enviar ni publicar.
-const EQUIPO = require('./agentes');
+const { equipoDe } = require('./agentes');
 const { ErrorRegla, revisarMensaje, claveContacto, MAX_SEGUIMIENTOS, TAMANO_PILOTO } = require('./reglas');
 const { validarVideo, sinRepetir, figurasRecientes } = require('./videos');
 
-const DURACION = { repartir: 9000, resumir: 6000, buscar: 5000, analizar: 5500, puntuar: 3500, ofertar: 5500, redactar: 6500, revisar: 4500, contenido: 9000, demo: 9000, preparar: 8000, proponer: 9000 };
+const DURACION = { repartir: 9000, resumir: 6000, buscar: 5000, analizar: 5500, puntuar: 3500, ofertar: 5500, redactar: 6500, revisar: 4500, contenido: 9000, demo: 9000, preparar: 8000, proponer: 9000, encargo: 9000 };
 const AGENTE = { repartir: 'directora', resumir: 'directora', buscar: 'investigador', analizar: 'analista', puntuar: 'analista', ofertar: 'estratega', redactar: 'redactora', revisar: 'calidad', contenido: 'creador', demo: 'demos', preparar: 'ventas', proponer: 'ventas' };
 const AUTOR = { mensaje: 'redactar', contenido: 'contenido', demo: 'demo', propuesta: 'proponer' };
 const FUERA = ['excluida', 'perdida', 'ganada', 'descartada'];
 
-function encargar(a, tipo, titulo, { empresa = null, datos = {}, de = null } = {}) {
-  a.hacer('INSERT INTO tarea(tipo,agente,empresa_id,datos,titulo,duracion,creada) VALUES(?,?,?,?,?,?,?)', tipo, AGENTE[tipo], empresa, JSON.stringify(datos), titulo, DURACION[tipo], new Date().toISOString());
-  if (de && de !== AGENTE[tipo]) a.evento('entrega', titulo, { agente: de, para: AGENTE[tipo], empresa });
+function encargar(a, tipo, titulo, { empresa = null, datos = {}, de = null, agente = AGENTE[tipo] } = {}) {
+  a.hacer('INSERT INTO tarea(tipo,agente,empresa_id,datos,titulo,duracion,creada) VALUES(?,?,?,?,?,?,?)', tipo, agente, empresa, JSON.stringify(datos), titulo, DURACION[tipo], new Date().toISOString());
+  if (de && de !== agente) a.evento('entrega', titulo, { agente: de, para: agente, empresa });
+}
+
+/** Da un trabajo a un agente propio de la empresa. */
+function encargarPropio(a, quien, texto, de = null) {
+  const x = equipoDe(a).find((e) => e.propio && e.id === quien); texto = String(texto || '').trim().slice(0, 1000); if (!x || !texto) return null;
+  encargar(a, 'encargo', texto.split('\n')[0].slice(0, 120), { datos: { texto }, agente: x.id, de }); return x;
 }
 
 function nuevaPieza(a, { tipo, empresa = null, numero = 0, canal = null, asunto = null, cuerpo, variante = null, pieza = null, video = null }, de) {
@@ -98,6 +104,14 @@ const ACCIONES = {
   },
   guardar_propuesta(a, b) { nuevaPieza(a, { ...b, tipo: 'propuesta', canal: a.empresa(b.empresa).canal }, 'ventas'); a.evento('avance', `Propuesta escrita para ${a.empresa(b.empresa).nombre}`, { agente: 'ventas', empresa: b.empresa }); },
 
+  /** Lo que entrega un agente propio. Queda para leer: no crea mensajes ni publicaciones. */
+  guardar_informe(a, { tarea, titulo, texto }) {
+    const t = a.uno("SELECT * FROM tarea WHERE id=? AND tipo='encargo'", tarea); if (!t) throw new ErrorRegla('Ese trabajo ya no existe.');
+    titulo = String(titulo || '').trim().slice(0, 200) || t.titulo; texto = String(texto || '').trim().slice(0, 6000); if (!texto) throw new ErrorRegla('El informe está vacío.');
+    const nombre = equipoDe(a).find((x) => x.id === t.agente)?.nombre || 'Agente';
+    a.hacer('UPDATE tarea SET datos=? WHERE id=?', JSON.stringify({ ...JSON.parse(t.datos), informe: { titulo, texto } }), tarea);
+    a.evento('avance', `${nombre} entregó: ${titulo}`, { agente: t.agente }); a.decir('directora', `${nombre} entregó «${titulo}».\n\n${texto}`);
+  },
   dictaminar(a, { pieza, fallos = [] }) {
     const p = a.uno('SELECT * FROM pieza WHERE id=?', pieza);
     if (!p || p.estado !== 'en_revision') throw new ErrorRegla('Esa pieza ya no está en revisión.');
@@ -120,8 +134,8 @@ const ACCIONES = {
 
 /** Única puerta de entrada de los agentes. */
 function usar(almacen, agente, herramienta, args) {
-  const ficha = EQUIPO.find((x) => x.id === agente);
+  const ficha = equipoDe(almacen).find((x) => x.id === agente);
   if (!ficha || !ficha.herramientas.includes(herramienta) || !Object.hasOwn(ACCIONES, herramienta)) throw new ErrorRegla(`${agente} no tiene permiso para usar "${herramienta}".`, 403);
   return almacen.tx(() => ACCIONES[herramienta](almacen, args || {}));
 }
-module.exports = { usar, encargar, AUTOR, FUERA, nombres: Object.keys(ACCIONES) };
+module.exports = { usar, encargar, encargarPropio, AUTOR, FUERA, nombres: Object.keys(ACCIONES) };

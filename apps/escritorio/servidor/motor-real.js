@@ -1,7 +1,7 @@
 'use strict';
 // Motor del modo real: mismas tareas, pero piensa Claude. Como máximo dos agentes a la vez para cuidar el plan.
 const { Motor } = require('./motor');
-const { usar, encargar } = require('./herramientas');
+const { usar, encargar, encargarPropio } = require('./herramientas');
 const { vencer } = require('./flujo');
 const { hoyReal } = require('./almacen');
 const { planificar } = require('./plan');
@@ -9,7 +9,8 @@ const { encargarUna } = require('./contenido');
 const { Pausa } = require('./claude');
 const { reparto } = require('./comun');
 // Se atiende primero a quien está más cerca de terminar una empresa.
-const EQUIPO = [...require('./agentes')].reverse();
+const { equipoDe } = require('./agentes');
+const turnos = (a) => { const l = equipoDe(a); return [...l.filter((x) => !x.propio).reverse(), ...l.filter((x) => x.propio)]; };
 const horaReal = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const A_LA_VEZ = 2, INTENTOS = 3, DESCANSO = 20000, REINTENTO = 60000;
 
@@ -57,7 +58,7 @@ class MotorReal extends Motor {
     if (espera) { if (!espera.hasta || espera.hasta > Date.now()) return; a.guardar('espera', null); if (!espera.conexion) a.evento('sistema', 'El equipo vuelve al trabajo'); this.alCambiar(); }
     if (this.conexion !== 'lista') { if (!this.conexion) this.conectar(); return; }
     while (planificar(a, this, this.hora())) this.alCambiar();
-    for (const { id: agente } of EQUIPO) {
+    for (const { id: agente } of turnos(a)) {
       if (this.vivas.size >= A_LA_VEZ) break;
       if (this.vivas.has(agente)) continue;
       const t = a.todos("SELECT * FROM tarea WHERE agente=? AND estado='pendiente' ORDER BY id", agente).find((x) => (this.luego.get(x.id) || 0) < Date.now());
@@ -100,6 +101,7 @@ class MotorReal extends Motor {
       const r = await this.cerebro.conversar(a, texto); if (this.cerrado) return;
       a.tx(() => {
         if (r.accion === 'contenido') encargarUna(a, r.formato, r.tema, 'directora');
+        if (r.accion === 'encargo' && !encargarPropio(a, r.agente, r.encargo, 'directora')) r.respuesta = 'No encuentro a ese agente. Dime su nombre como aparece en Equipo.';
         if (r.accion === 'enfoque') { a.guardar('enfoque', r.enfoque.slice(0, 200) || null); a.evento('orden', `Nuevo enfoque de búsqueda: ${r.enfoque || 'sin preferencia'}`, { agente: 'directora' }); }
         a.decir('directora', r.respuesta); alGuardar?.(r.respuesta);
       });

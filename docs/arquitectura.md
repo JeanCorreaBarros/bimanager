@@ -11,6 +11,9 @@
 ## Quién hace qué
 - **El panel manda.** Guarda empresas, usuarios, permisos, órdenes y aprobaciones. Es el único que habla con la base de datos.
 - **La app de escritorio trabaja.** Pide órdenes, las hace y devuelve el resultado. En cada empresa trabaja un solo computador; los demás consultan.
+- **La oficina en 3D** es una sola, en `compartido/oficina`. Se edita solo ahí y `node compartido/copiar.mjs` la copia al panel y a la app. Una oficina es `{ pisos: [...] }`: cada piso tiene medidas, salas y muebles, y se une a los demás con escalera o ascensor.
+- **El panel es el dueño del diseño y del equipo.** La app los recibe. Los nueve agentes de siempre conservan su función; los propios solo entregan informes.
+- **Usuarios activos:** cada sesión avisa mientras está a la vista. Sin señal en 2 minutos, el usuario figura inactivo.
 - **La app móvil** mostrará la misma oficina en vivo y permitirá ordenar y aprobar. No ejecuta agentes: muestra lo que la app de escritorio envía al panel.
 
 ## Reglas que se cumplen en todas las partes

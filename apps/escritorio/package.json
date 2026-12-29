@@ -15,7 +15,6 @@
   },
   "devDependencies": {
     "@fontsource-variable/nunito-sans": "^6.0.1",
-    "@fontsource/pixelify-sans": "^6.0.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },

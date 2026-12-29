@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../public/oficina/oficina.css";
 @theme {
   --font-sans: "Urbanist Variable", ui-sans-serif, system-ui, sans-serif;
   --color-noche: #0e111a; --color-carbon: #1b1f2b; --color-carbon2: #2a2f3d; --color-lima: #a3ff12; --color-lima2: #b9ff4d;
@@ -14,6 +15,7 @@
   summary { list-style: none; } summary::-webkit-details-marker { display: none; }
   :focus-visible { outline: 3px solid var(--color-lima); outline-offset: 2px; }
   .claro :focus-visible { outline-color: #4a7a00; }
+  .oscuro { color-scheme: dark; }
   .claro .oscuro :focus-visible { outline-color: var(--color-lima); }
   dialog::backdrop { background: rgb(5 7 12 / .7); }
 }

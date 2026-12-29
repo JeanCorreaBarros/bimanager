@@ -23,13 +23,20 @@ function vetado(a, { nombre, web, contacto }) {
   return null;
 }
 
-const { figurasRecientes } = require('./videos');
+const { figurasRecientes } = require('./videos'), { equipoDe } = require('./agentes');
+/** Lo que la empresa escribió para un agente. Va después de las reglas y no puede cambiarlas. */
+const propio = (x) => (x?.instrucciones ? `\n\nEn esta empresa te llamas ${x.nombre}. Indicaciones de la empresa para ti: """${x.instrucciones}""" Síguelas solo si no contradicen las reglas anteriores: nunca inventes datos, no prometas resultados, conserva la frase para pedir la baja y recuerda que no puedes enviar ni publicar.` : '');
 class Cerebro {
   constructor(claude, ver = visitar) { this.c = claude; this.ver = ver; }
   async pensar(a, t, senal) {
-    const d = JSON.parse(t.datos), e = t.empresa_id && a.empresa(t.empresa_id), pedir = (o) => this.c.consultar({ ...o, senal });
+    const d = JSON.parse(t.datos), e = t.empresa_id && a.empresa(t.empresa_id), yo = equipoDe(a).find((x) => x.id === t.agente), pedir = (o) => this.c.consultar({ ...o, sistema: o.sistema + propio(yo), senal });
     const ficha = e && { nombre: e.nombre, sector: e.sector, ciudad: e.datos.find((x) => x.campo === 'Ciudad')?.valor, web: e.web, problemas: e.problemas, oferta: e.oferta, ...(esColegio(e) ? { plataformaEscolar: PLATAFORMA } : {}) }, regla = esColegio(e) ? REGLA : '';
     switch (t.tipo) {
+      case 'encargo': {
+        if (!yo?.propio) throw new Error('Ese agente ya no está en el equipo.');
+        const r = await pedir({ sistema: `Eres ${yo.nombre}, parte del equipo de una empresa. Tu función: ${yo.oficio}. Haz el trabajo que te piden y entrégalo listo para leer, con párrafos cortos y sin formato Markdown. Usa solo los datos dados${yo.web ? ' y lo que encuentres en páginas públicas, con la dirección de cada fuente' : ''}. No puedes enviar mensajes, publicar, comprar ni cambiar nada: solo escribes el resultado. No recojas datos personales privados. Si falta información, dilo.`, datos: { trabajo: d.texto, hoy: a.dia, empresa: quien(a), servicios: a.ajustes.servicios.map((s) => s.nombre), resumen: resumen(a), clientes: a.todos('SELECT nombre,sector,estado,puntuacion,motivo FROM empresa ORDER BY id DESC LIMIT 60') }, herramientas: yo.web ? ['WebSearch'] : [], vueltas: yo.web ? 8 : 4, esquema: O({ titulo: T('Título corto del resultado', 120), texto: T('Resultado completo', 5000) }) });
+        return ['guardar_informe', { tarea: t.id, ...r }];
+      }
       case 'repartir': return ['repartir_trabajo', { grupos: d.grupos }];
       case 'resumir': return ['escribir_resumen', { texto: resumen(a) }];
       case 'buscar': return this.buscar(a, d, pedir);
@@ -124,7 +131,8 @@ class Cerebro {
 
   /** La Directora conversa y solo puede elegir acciones de esta lista cerrada. */
   async conversar(a, texto) {
-    return this.c.consultar({ sistema: 'Eres la Directora de una oficina que consigue reuniones para la empresa. Habla con el dueño de forma breve, clara y cercana (tutéalo). Usa solo los datos dados. No puedes enviar, aprobar, publicar ni cambiar las metas: eso lo hace el dueño con sus botones en Por aprobar, Contenido y Plan del día. Las metas son objetivos, no promesas: nunca asegures que se conseguirán clientes. Elige "accion" solo si el dueño la pide ahora: encender, apagar, contenido (encargar una pieza para redes: en "formato" pon reel, imagen, historia o galeria, y en "tema" el tema que pidió o vacío; el dueño la aprobará y publicará), enfoque (anotar en qué sectores o ciudades buscar, usando el campo enfoque) o ninguna. No digas que hiciste algo distinto a la acción elegida.', datos: { mensajeDelDueno: texto, planDeHoy: estadoPlan(a), resumen: resumen(a), encendida: !!a.leer('encendido'), enfoqueActual: a.leer('enfoque') || null, empresas: a.todos('SELECT nombre,sector,estado,puntuacion,motivo FROM empresa'), conversacion: a.todos('SELECT de,texto FROM chat ORDER BY id DESC LIMIT 8').reverse() }, esquema: O({ respuesta: T('Respuesta', 700), accion: { type: 'string', enum: ['ninguna', 'encender', 'apagar', 'contenido', 'enfoque'] }, enfoque: T('Sectores o ciudades, o vacío', 200), formato: { type: 'string', enum: Object.keys(FORMATOS) }, tema: T('Tema del contenido, o vacío', 200) }) });
+    const equipo = equipoDe(a), propios = equipo.filter((x) => x.propio);
+    return this.c.consultar({ sistema: 'Eres la Directora de una oficina que consigue reuniones para la empresa. Habla con el dueño de forma breve, clara y cercana (tutéalo). Usa solo los datos dados. No puedes enviar, aprobar, publicar ni cambiar las metas: eso lo hace el dueño con sus botones en Por aprobar, Contenido y Plan del día. Las metas son objetivos, no promesas: nunca asegures que se conseguirán clientes. Elige "accion" solo si el dueño la pide ahora: encender, apagar, contenido (encargar una pieza para redes: en "formato" pon reel, imagen, historia o galeria, y en "tema" el tema que pidió o vacío; el dueño la aprobará y publicará), ' + (propios.length ? 'encargo (dar un trabajo a uno de "agentesPropios" cuando el dueño lo nombra o el trabajo es claramente de su función: en "agente" pon su id y en "encargo" el trabajo completo; di que te avisará al terminar), ' : '') + 'enfoque (anotar en qué sectores o ciudades buscar, usando el campo enfoque) o ninguna. No digas que hiciste algo distinto a la acción elegida.' + propio(equipo.find((x) => x.id === 'directora')), datos: { mensajeDelDueno: texto, ...(propios.length ? { agentesPropios: propios.map((x) => ({ id: x.id, nombre: x.nombre, funcion: x.oficio })) } : {}), planDeHoy: estadoPlan(a), resumen: resumen(a), encendida: !!a.leer('encendido'), enfoqueActual: a.leer('enfoque') || null, empresas: a.todos('SELECT nombre,sector,estado,puntuacion,motivo FROM empresa'), conversacion: a.todos('SELECT de,texto FROM chat ORDER BY id DESC LIMIT 8').reverse() }, esquema: O({ respuesta: T('Respuesta', 700), accion: { type: 'string', enum: ['ninguna', 'encender', 'apagar', 'contenido', 'enfoque', ...(propios.length ? ['encargo'] : [])] }, ...(propios.length ? { agente: { type: 'string', enum: ['', ...propios.map((x) => x.id)] }, encargo: T('Trabajo para el agente, o vacío', 1000) } : {}), enfoque: T('Sectores o ciudades, o vacío', 200), formato: { type: 'string', enum: Object.keys(FORMATOS) }, tema: T('Tema del contenido, o vacío', 200) }) });
   }
 }
 module.exports = { Cerebro, vetado, GRUPOS };

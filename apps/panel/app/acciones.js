@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import * as n from '../lib/negocio.js';
+import * as d from '../lib/diseno.js';
 import { guardarSesion, intentar, ip, quien } from '../lib/sesion.js';
 import { enviarEnlace, hayCorreo, resultado } from '../lib/correo.js';
 import { Aviso } from '../lib/seguridad.js';
@@ -32,9 +33,12 @@ export const estadoEmpresa = async (_, f) => intentar(async () => { await n.camb
 export const reinvitar = async (_, f) => intentar(async () => resultado(await n.reinvitarDueno(await yo(), v(f, 'codigo')), { ok: 'Enlace nuevo creado.' }));
 
 const enEmpresa = (fn) => async (_, f) => intentar(async () => { const u = await yo(), r = await fn(u, f); revalidatePath(`/e/${u.codigo}`, 'layout'); return r ?? { listo: true }; });
-export const ordenar = async (a, f) => enEmpresa(async (u, f) => { await n.ordenar(u, v(f, 'texto')); })(a, f);
+export const ordenar = async (a, f) => enEmpresa(async (u, f) => { await n.ordenar(u, (v(f, 'para') ? `Para ${v(f, 'para')}: ` : '') + v(f, 'texto')); })(a, f);
 export const cancelarOrden = async (a, f) => enEmpresa((u, f) => n.cancelarOrden(u, v(f, 'id')))(a, f);
 export const decidir = async (a, f) => enEmpresa(async (u, f) => { await n.decidir(u, v(f, 'id'), v(f, 'que') === 'aprobar', { asunto: v(f, 'asunto'), cuerpo: v(f, 'cuerpo').replace(/\r\n/g, '\n'), antes: v(f, 'antes') }); })(a, f);
+export const guardarOficina = async (a, f) => enEmpresa(async (u, f) => { let o; try { o = JSON.parse(v(f, 'oficina')); } catch { throw new Aviso('La oficina no es válida.'); } const r = await d.guardarOficina(u, o, v(f, 'version')); return { listo: true, version: r.version }; })(a, f);
+export const guardarAgente = async (a, f) => enEmpresa(async (u, f) => { const r = await d.guardarAgente(u, v(f, 'clave') || null, { ...Object.fromEntries(['nombre', 'oficio', 'instrucciones', 'color', 'figura', 'accesorio', 'diario'].map((k) => [k, v(f, k).replace(/\r\n/g, '\n')])), web: v(f, 'web') === '1' }); return { listo: true, clave: r.clave }; })(a, f);
+export const quitarAgente = async (a, f) => enEmpresa(async (u, f) => { await d.quitarAgente(u, v(f, 'clave')); revalidatePath(`/e/${u.codigo}`, 'layout'); redirect(`/e/${u.codigo}/agentes`); })(a, f);
 export const invitar = async (a, f) => enEmpresa(async (u, f) => resultado(await n.invitarUsuario(u, { nombre: v(f, 'nombre'), correo: v(f, 'correo'), rol: v(f, 'rol') }), { ok: 'Usuario creado.' }))(a, f);
 export const enlaceUsuario = async (a, f) => enEmpresa(async (u, f) => resultado(await n.enlaceUsuario(u, v(f, 'id')), { ok: 'Enlace nuevo creado.' }))(a, f);
 export const quitarUsuario = async (a, f) => enEmpresa((u, f) => n.quitarUsuario(u, v(f, 'id')))(a, f);

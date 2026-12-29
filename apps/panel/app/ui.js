@@ -1,5 +1,5 @@
-import { Barra } from './cliente';
-export function Marco({ children, ...barra }) { return <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 pt-5 pb-28 sm:px-7 lg:pb-10"><Barra {...barra} /><main className="flex min-w-0 flex-col gap-5">{children}</main></div>; }
+import { Barra, Presencia } from './cliente';
+export function Marco({ children, ...barra }) { return <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 pt-5 pb-28 sm:px-7 lg:pb-10"><Presencia /><Barra {...barra} /><main className="flex min-w-0 flex-col gap-5">{children}</main></div>; }
 export const Cabecera = ({ titulo, children, accion }) => <div className="flex flex-wrap items-center justify-between gap-4"><div className="min-w-0"><h1>{titulo}</h1>{children && <p className="mt-1 max-w-[65ch] text-niebla">{children}</p>}</div>{accion && <div className="flex flex-wrap items-center gap-2.5">{accion}</div>}</div>;
 /** Cifra grande con su barra. Sin meta, solo la cifra. */
 export const Cifra = ({ titulo, valor, meta }) => <div className="flex min-w-0 flex-col gap-1"><p className="text-niebla">{titulo}</p><p className="text-3xl font-normal sm:text-[34px]">{valor ?? 'Sin datos'}{meta != null && valor != null && <span className="text-lg text-niebla"> de {meta}</span>}</p>{meta != null && valor != null && <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-white/15"><div className="rayas h-full rounded-full" style={{ width: `${meta ? Math.min(100, (valor / meta) * 100) : 0}%` }} /></div>}</div>;

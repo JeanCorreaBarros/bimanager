@@ -3,7 +3,7 @@
 const { sumarDias } = require('./almacen');
 const { FORMATOS, encargarPlan, planDelDia, memoriaEditorial, fechasEntre, titulo } = require('./contenido');
 
-const { reparto } = require('./comun');
+const { reparto } = require('./comun'), { equipoDe } = require('./agentes'), { encargarPropio } = require('./herramientas');
 
 const HORAS = { abrir: 0, empresas: 0, mensajes: 1, contenido: 0, enviar: 3, publicar: 3, cierre: 9 }; // horas después del inicio
 const cta = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -66,6 +66,7 @@ function planificar(a, motor, ahora) {
       const suyos = clientes(a).filter((x) => x.sigue).length;
       a.decir('directora', `Metas de hoy: ${cta(m.empresasPorDia, 'empresa nueva', 'empresas nuevas')}, ${envios(a) ? cta(envios(a), 'mensaje enviado', 'mensajes enviados') : 'sin envíos por ser domingo o festivo'} y, para tus redes, ${deRedes(m) || 'nada nuevo'}.${c.mensajesEsperan ? ` Tienes ${cta(c.mensajesEsperan, 'mensaje', 'mensajes')} por revisar o enviar.` : ''}${suyos ? ` Hoy ${suyos === 1 ? 'toca 1 seguimiento' : `tocan ${suyos} seguimientos`}.` : ''} El horario está en Plan del día.`);
       a.evento('orden', 'La Directora abre el día con sus metas', { agente: 'directora' });
+      for (const x of equipoDe(a)) if (x.diario && !n(a, "SELECT COUNT(*) n FROM tarea WHERE tipo='encargo' AND agente=? AND estado IN ('pendiente','en_curso')", x.id)) encargarPropio(a, x.id, x.diario, 'directora');
     }
     if (paso === 'empresas') {
       const k = cupo(m.empresasPorDia, c.mensajesEsperan);
