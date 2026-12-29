@@ -3,7 +3,7 @@ const { app, BrowserWindow, dialog, safeStorage, session, shell } = require('ele
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const preparar = require('../servidor/preparar'), { Puerta } = require('../servidor/puerta'), crearNavegador = require('./navegador');
+const preparar = require('../servidor/preparar'), { Puerta } = require('../servidor/puerta'), crearNavegador = require('./navegador'), crearBarra = require('./barra'), { Computador } = require('../servidor/computador');
 // Dirección del panel web. Vacía: la app funciona sola. En la app instalada solo cuenta la de package.json.
 const PANEL = (!app.isPackaged && process.env.BIVOO_PANEL) || require('../package.json').panel || '';
 
@@ -30,9 +30,9 @@ else {
   app.on('second-instance', () => { if (ventana) { if (ventana.isMinimized()) ventana.restore(); ventana.focus(); } });
   app.whenReady().then(async () => {
     try {
-      const navegador = crearNavegador(() => ventana), carpetaAgentes = process.env.BIVOO_DATOS ? path.join(DATOS, 'Agentes') : path.join(app.getPath('documents'), 'Bi-vooManager', 'Agentes');
+      const barra = crearBarra(() => ventana), navegador = crearNavegador(() => ventana), carpetaAgentes = process.env.BIVOO_DATOS ? path.join(DATOS, 'Agentes') : path.join(app.getPath('documents'), 'Bi-vooManager', 'Agentes');
       const elegirCarpeta = async (de) => { fs.mkdirSync(de, { recursive: true }); const r = await dialog.showOpenDialog(ventana, { title: 'Carpeta de los agentes', defaultPath: de, properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; };
-      const abrir = (extra) => preparar(DATOS, { navegador, carpetaAgentes, elegirCarpeta, boveda, bovedaIa, contenido: carpetaContenido(), abrirCarpeta: (c) => shell.openPath(c), ...extra }); let origen;
+      const abrir = (extra) => preparar(DATOS, { navegador, carpetaAgentes, elegirCarpeta, pc: { ayudante: new Computador(), ventana: barra }, boveda, bovedaIa, contenido: carpetaContenido(), abrirCarpeta: (c) => shell.openPath(c), ...extra }); let origen;
       const ir = (u) => { origen = new URL(u).origin; return ventana?.loadURL(u); };
       servidor = PANEL ? new Puerta({ datos: DATOS, panel: PANEL, cofre, abrir, abrirEnlace: (u) => shell.openExternal(u), alCambiar: (u) => { if (!ventana?.isDestroyed()) ir(u)?.catch(() => {}); } }) : abrir();
       const url = await servidor.escuchar(); origen = new URL(url).origin;

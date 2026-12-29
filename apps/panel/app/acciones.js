@@ -32,7 +32,7 @@ export const olvide = async (_, f) => intentar(async () => {
 });
 
 export const crearEmpresa = async (_, f) => intentar(async () => {
-  const d = await n.crearEmpresa(await yo(), { empresa: v(f, 'empresa'), ciudad: v(f, 'ciudad'), nombre: v(f, 'nombre'), correo: v(f, 'correo'), plan: v(f, 'plan') });
+  const d = await n.crearEmpresa(await yo(), { empresa: v(f, 'empresa'), ciudad: v(f, 'ciudad'), nombre: v(f, 'nombre'), correo: v(f, 'correo'), plan: v(f, 'plan'), sector: v(f, 'sector'), objetivos: f.getAll('objetivos').map(String) });
   return resultado(d, { ok: 'Empresa creada. Este es su ID:', codigo: d.codigo });
 });
 export const estadoEmpresa = async (_, f) => intentar(async () => { await n.cambiarEstado(await yo(), v(f, 'codigo'), v(f, 'activa') === '1'); revalidatePath('/maestro', 'layout'); return { listo: true }; });
@@ -53,7 +53,7 @@ const lista = (s) => { try { const l = JSON.parse(s || '[]'); return Array.isArr
 export const guardarFuncion = async (a, f) => enEmpresa(async (u, f) => { await d.guardarFuncion(u, v(f, 'clave'), { nombre: v(f, 'nombre'), para: v(f, 'para'), pasos: lista(v(f, 'pasos')) }, v(f, 'id') || null); return { listo: true }; })(a, f);
 export const olvidarFuncion = async (a, f) => enEmpresa((u, f) => d.olvidarFuncion(u, v(f, 'id')).then(() => undefined))(a, f);
 export const guardarLogo = async (a, f) => enEmpresa(async (u, f) => { if (!v(f, 'imagen') && f.has('elegir')) throw new Aviso('Elige una imagen.'); await d.guardarLogo(u, v(f, 'imagen')); return { ok: v(f, 'imagen') ? 'Logo guardado. La app lo recibe en menos de un minuto.' : 'Logo quitado.' }; })(a, f);
-export const guardarAgente = async (a, f) => enEmpresa(async (u, f) => { const r = await d.guardarAgente(u, v(f, 'clave') || null, { tipo: v(f, 'tipo') || undefined, ...Object.fromEntries(['nombre', 'oficio', 'instrucciones', 'color', 'figura', 'accesorio', 'diario'].map((k) => [k, v(f, k).replace(/\r\n/g, '\n')])), web: v(f, 'web') === '1', carpeta: v(f, 'carpeta') === '1', whatsapp: v(f, 'whatsapp') === '1', enlaces: lista(v(f, 'enlaces')) }); return { listo: true, clave: r.clave, chat: v(f, 'tipo') === 'chat' }; })(a, f);
+export const guardarAgente = async (a, f) => enEmpresa(async (u, f) => { const r = await d.guardarAgente(u, v(f, 'clave') || null, { tipo: v(f, 'tipo') || undefined, ...Object.fromEntries(['nombre', 'oficio', 'instrucciones', 'color', 'figura', 'accesorio', 'diario'].map((k) => [k, v(f, k).replace(/\r\n/g, '\n')])), web: v(f, 'web') === '1', carpeta: v(f, 'carpeta') === '1', whatsapp: v(f, 'whatsapp') === '1', pc: v(f, 'pc') === '1', enlaces: lista(v(f, 'enlaces')) }); return { listo: true, clave: r.clave, chat: v(f, 'tipo') === 'chat' }; })(a, f);
 export const guardarFlujo = async (a, f) => enEmpresa(async (u, f) => { await fl.guardarFlujo(u, v(f, 'clave'), lista(v(f, 'pasos'))); return { ok: 'Flujo guardado. La app lo recibe en menos de un minuto.' }; })(a, f);
 export const guardarConexion = async (a, f) => enEmpresa(async (u, f) => { await fl.guardarConexion(u, v(f, 'id') || null, { ...Object.fromEntries(['nombre', 'que', 'url', 'encabezado', 'clave'].map((k) => [k, v(f, k)])), sinClave: v(f, 'sinClave') === '1' }); })(a, f);
 export const quitarConexion = async (a, f) => enEmpresa((u, f) => fl.quitarConexion(u, v(f, 'id')).then(() => undefined))(a, f);
@@ -72,5 +72,6 @@ export const ponerATrabajar = async (a, f) => enEmpresa((u, f) => n.ponerATrabaj
 export const ponerEnConsulta = async (a, f) => enEmpresa((u, f) => n.ponerEnConsulta(u, v(f, 'id')))(a, f);
 export const guardarMetas = async (a, f) => enEmpresa(async (u, f) => { const plan = v(f, 'plan'); await tr.guardarMetas(u, { plan, metas: { ...Object.fromEntries(['empresasPorDia', 'mensajesPorDia', 'contenidosPorDia', 'extrasPorDia', 'reunionesPorSemana', 'clientesPorMes', 'inicio'].map((k) => [k, v(f, k)])), finDeSemana: v(f, 'finDeSemana') === '1' } }); return { ok: 'Guardado. Las apps lo reciben en menos de un minuto.' }; })(a, f);
 export const guardarIa = async (a, f) => enEmpresa(async (u, f) => { await tr.guardarIa(u, { ia: v(f, 'ia'), clave: v(f, 'clave') }); return { ok: 'Guardado. Los computadores lo reciben en menos de un minuto.' }; })(a, f);
+export const guardarPerfil = async (a, f) => enEmpresa(async (u, f) => { await pl.guardarPerfil(u, { sector: v(f, 'sector'), objetivos: f.getAll('objetivos').map(String) }); return { ok: 'Listo. Las opciones recomendadas ya están encendidas.' }; })(a, f);
 export const guardarOpciones = async (a, f) => enEmpresa(async (u, f) => { await pl.guardarOpciones(u, Object.fromEntries(OPCIONES.filter(([k]) => v(f, `${k}.hay`)).map(([k]) => [k, Object.fromEntries(['activa', 'escritorio', 'movil'].map((c) => [c, v(f, `${k}.${c}`) === '1']))]))); return { ok: 'Guardado. Las apps lo reciben en menos de un minuto.' }; })(a, f);
 export const desconectar = async (a, f) => enEmpresa((u, f) => n.desconectar(u, v(f, 'id')))(a, f);

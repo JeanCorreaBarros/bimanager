@@ -16,9 +16,9 @@ const OFICINA = z.object({ pisos: z.array(z.object({
 })).min(1).max(LIMITES.pisos) });
 /** Solo direcciones públicas y seguras: ni redes internas ni archivos. */
 export const enlaceValido = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && !x.username && !x.password && /\.[a-z]{2,}$/i.test(x.hostname) && !/\.(local|localhost|internal|lan|home)$/i.test(x.hostname); } catch { return false; } };
-const AGENTE = z.object({ tipo: z.enum(['trabajo', 'chat']).default('trabajo'), nombre: t(40, 2), oficio: t(160, 3), instrucciones: t(1500), color, figura: una(FIGURAS), accesorio: una(ACCESORIOS), diario: t(600).default(''), web: z.boolean().default(false), carpeta: z.boolean().default(false), whatsapp: z.boolean().default(false),
+const AGENTE = z.object({ tipo: z.enum(['trabajo', 'chat']).default('trabajo'), nombre: t(40, 2), oficio: t(160, 3), instrucciones: t(1500), color, figura: una(FIGURAS), accesorio: una(ACCESORIOS), diario: t(600).default(''), web: z.boolean().default(false), carpeta: z.boolean().default(false), whatsapp: z.boolean().default(false), pc: z.boolean().default(false),
   enlaces: z.array(z.object({ url: z.string().trim().max(300).refine(enlaceValido), que: t(300, 3) })).max(10).default([]) });
-const PASO = z.object({ tipo: z.enum(['ir', 'pulsar', 'escribir', 'elegir', 'carpeta', 'documento', 'leer', 'guardar', 'adjuntar', 'nota']), nombre: t(200).default(''), ejemplo: t(120).default(''), nota: t(300).default(''), sitio: t(200).default('') }).refine((p) => p.tipo === 'nota' ? p.nota.length > 1 : p.nombre);
+const PASO = z.object({ tipo: z.enum(['ir', 'pulsar', 'escribir', 'elegir', 'carpeta', 'documento', 'leer', 'guardar', 'adjuntar', 'nota', 'programa']), nombre: t(200).default(''), ejemplo: t(120).default(''), nota: t(300).default(''), sitio: t(200).default('') }).refine((p) => p.tipo === 'nota' ? p.nota.length > 1 : p.nombre);
 const FUNCION = z.object({ nombre: t(80, 3), para: t(300).default(''), pasos: z.array(PASO).min(1).max(60) }), FUNCIONES = 30;
 const CAMPOS = { nombre: 'El nombre va de 2 a 40 letras.', oficio: 'Escribe qué hace, en máximo 160 letras.', instrucciones: 'Las indicaciones van hasta 1500 letras.', diario: 'La tarea de cada día va hasta 600 letras.', enlaces: 'Revisa los enlaces: cada uno empieza por https:// y dice qué debe hacer el agente allí.' };
 const deBase = (c) => EQUIPO.find((a) => a.clave === c);
@@ -30,7 +30,7 @@ export async function diseno(yo) { exigir(yo, 'ver'); return completa(await leer
 export async function disenoApp(s) {
   const plan = await planDe(s.empresa_id), v = await leer(s.empresa_id); let propios = 0; const si = (k) => usa(plan, k);
   // Lo que el plan ya no incluye queda guardado, pero la app no lo recibe.
-  const d = completa({ ...v, agentes: v.agentes.filter((a) => deBase(a.clave) || ++propios <= plan.agentes).map((a) => ({ ...a, carpeta: !!a.carpeta && si('carpetas'), whatsapp: !!a.whatsapp && si('whatsapp'), flujo: a.whatsapp && si('whatsapp') ? a.flujo || [] : [], enlaces: si('navegador') ? a.enlaces || [] : [] })) }), hay = new Set(d.equipo.map((a) => a.clave));
+  const d = completa({ ...v, agentes: v.agentes.filter((a) => deBase(a.clave) || ++propios <= plan.agentes).map((a) => ({ ...a, carpeta: !!a.carpeta && si('carpetas'), whatsapp: !!a.whatsapp && si('whatsapp'), pc: !!a.pc && si('ensenar'), flujo: a.whatsapp && si('whatsapp') ? a.flujo || [] : [], enlaces: si('navegador') ? a.enlaces || [] : [] })) }), hay = new Set(d.equipo.map((a) => a.clave));
   return { version: d.version, conexiones: si('whatsapp') ? await q('SELECT id::text,nombre,que,url,encabezado FROM conexion WHERE empresa_id=$1 ORDER BY nombre,id', [s.empresa_id]) : [], oficina: d.oficina, agentes: d.agentes, funciones: (si('ensenar') ? await funciones(s) : []).filter((f) => hay.has(f.clave)).map(({ id, clave, nombre, para, pasos }) => ({ id, clave, nombre, para, pasos })), logo: d.con_logo ? Buffer.from(await logo(s)).toString('base64') : null };
 }
 /** El logo de la empresa, o null si no ha subido uno. */
@@ -74,7 +74,7 @@ export function guardarAgente(yo, cual, datos) {
     if (!c && d.agentes.filter((x) => !deBase(x.clave)).length >= plan.agentes) throw new Aviso(plan.agentes ? `Tu plan ${plan.nombre} incluye hasta ${plan.agentes} agentes propios.` : `Tu plan ${plan.nombre} no incluye agentes propios.`);
     if (!c) { if (equipo.length >= LIMITES.agentes) throw new Aviso(`Puedes tener hasta ${LIMITES.agentes - EQUIPO.length} agentes propios.`); c = `p${randomBytes(6).toString('hex')}`; }
     // Lo que el plan no incluye se queda como estaba.
-    const antes = d.agentes.find((x) => x.clave === c) || {}; if (!incluye(plan, 'carpetas')) r.data.carpeta = !!antes.carpeta; if (!incluye(plan, 'whatsapp')) r.data.whatsapp = !!antes.whatsapp; if (!incluye(plan, 'navegador')) r.data.enlaces = antes.enlaces || [];
+    const antes = d.agentes.find((x) => x.clave === c) || {}; if (!incluye(plan, 'carpetas')) r.data.carpeta = !!antes.carpeta; if (!incluye(plan, 'whatsapp')) r.data.whatsapp = !!antes.whatsapp; if (!incluye(plan, 'navegador')) r.data.enlaces = antes.enlaces || []; if (!incluye(plan, 'ensenar')) r.data.pc = !!antes.pc;
     // El tipo se elige al crear y no cambia: su chat y su ID dependen de él.
     r.data.tipo = cual ? antes.tipo || 'trabajo' : r.data.tipo; if (!cual && r.data.tipo === 'chat') { exigirPlan(plan, 'chat'); await crearChat(x, yo.empresa_id, c); }
     const { diario, web, tipo, ...comun } = r.data, suyo = antes.flujo?.length ? { flujo: antes.flujo } : {}, a = deBase(c) ? { clave: c, ...comun, ...suyo } : { clave: c, ...r.data, ...suyo };

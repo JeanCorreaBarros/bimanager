@@ -37,7 +37,7 @@ class Cerebro {
     switch (t.tipo) {
       case 'encargo': {
         if (!yo?.encargos) throw new Error('Ese agente ya no está en el equipo.');
-        const r = await hacer({ yo, trabajo: d.texto, pedir, consultar: (o) => this.c.consultar({ ...o, de }), nav: this.nav, base: yo.carpeta ? this.carpeta?.() : null, senal, datos: { hoy: a.dia, empresa: quien(a), servicios: a.ajustes.servicios.map((s) => s.nombre), resumen: resumen(a), clientes: a.todos('SELECT nombre,sector,estado,puntuacion,motivo FROM empresa ORDER BY id DESC LIMIT 60') } });
+        const r = await hacer({ yo, trabajo: d.texto, pedir, consultar: (o) => this.c.consultar({ ...o, de }), nav: this.nav, pc: this.pc, base: yo.carpeta ? this.carpeta?.() : null, senal, datos: { hoy: a.dia, empresa: quien(a), servicios: a.ajustes.servicios.map((s) => s.nombre), resumen: resumen(a), clientes: a.todos('SELECT nombre,sector,estado,puntuacion,motivo FROM empresa ORDER BY id DESC LIMIT 60') } });
         return ['guardar_informe', { tarea: t.id, ...r }];
       }
       case 'repartir': return ['repartir_trabajo', { grupos: d.grupos }];

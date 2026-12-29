@@ -16,7 +16,7 @@ const { estadoPlan } = require('./plan');
 const { fechasEntre } = require('./contenido');
 const ap = require('./aprobacion');
 const videos = require('./videos');
-const { Navegador, WHATSAPP } = require('./navegar'), { anfitrion, asistido, permitido, publica, soloPersona } = require('./enlaces'), { lugar, revisarBase } = require('./carpetas'), { conFlujo } = require('./flujo'), { quien } = require('./cerebro');
+const { Navegador, WHATSAPP } = require('./navegar'), { anfitrion, asistido, permitido, publica, soloPersona } = require('./enlaces'), { lugar, revisarBase } = require('./carpetas'), { conFlujo } = require('./flujo'), { Procesos, esPc } = require('./procesos'), { quien } = require('./cerebro');
 const { anotarConsumo, resumenConsumo } = require('./consumo');
 const { narrar, miVoz, revisarEquipo, MAX_GRABACION } = require('./voz');
 // Qué voz aguanta este computador. Se mira una vez, al abrir.
@@ -26,14 +26,15 @@ const PUBLICO = path.join(__dirname, '..', 'publico');
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png' };
 const SEGURIDAD = { 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' };
 
-function estado(a, motor, claude, correo, contenido, sesion, nav, base) {
+function estado(a, motor, claude, correo, contenido, sesion, nav, base, proc) {
   const tareas = a.todos("SELECT id,tipo,agente,empresa_id,titulo,estado,avance,duracion FROM tarea WHERE estado IN ('pendiente','en_curso') ORDER BY id");
   for (const t of tareas) t.avance = motor.avances.get(t.id) ?? t.avance;
   const piezas = a.todos("SELECT p.*, e.nombre empresa, e.contacto FROM pieza p LEFT JOIN empresa e ON e.id=p.empresa_id WHERE p.estado='por_aprobar' ORDER BY p.tipo<>'mensaje', p.id");
   for (const p of piezas) p.fallos = ap.fallosDe(a, p);
   const n = (sql) => a.uno(sql).n;
   return {
-    navegador: nav ? { ...nav.estado(), carpeta: base?.() || null, agentes: equipoDe(a).map((x) => ({ id: x.id, nombre: x.nombre, encargos: !!x.encargos, whatsapp: x.whatsapp, pasos: x.flujo.length, carpeta: x.carpeta, enlaces: x.enlaces.map((e) => ({ ...e, asistido: asistido(e.url) })), funciones: x.funciones.map((f) => ({ id: f.id, nombre: f.nombre, para: f.para })) })) } : null,
+    procesos: proc ? proc.estado() : null,
+    navegador: nav ? { ...nav.estado(), carpeta: base?.() || null, agentes: equipoDe(a).map((x) => ({ id: x.id, nombre: x.nombre, encargos: !!x.encargos, whatsapp: x.whatsapp, pasos: x.flujo.length, carpeta: x.carpeta, pc: x.pc, enlaces: x.enlaces.map((e) => ({ ...e, asistido: asistido(e.url) })), funciones: x.funciones.map((f) => ({ id: f.id, nombre: f.nombre, para: f.para, pc: esPc(f), pasos: f.pasos.length })) })) } : null,
     sesion: sesion?.ver() || null, logo: a.leer('logo') ? `/logo-empresa.png?v=${a.leer('diseno')}` : !sesion || sesion.propia?.() ? '/logo.png' : null, fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null, modo: !claude || claude.conCuenta ? 'cuenta' : a.leer('panel:ia') === 'panel' ? 'panel' : 'app', hay: !!claude?.clave }, metasPanel: !!a.leer('panel:metas'), miVoz: miVoz.existe(), voz: equipoVoz && { ...equipoVoz, elegida: vozElegida(a) }, espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
     listas: a.todos("SELECT p.*, e.nombre empresa, e.contacto, e.canal FROM pieza p JOIN empresa e ON e.id=p.empresa_id WHERE p.estado IN ('aprobada','enviando') AND p.tipo IN ('mensaje','propuesta') ORDER BY p.id"), encendido: !!a.leer('encendido'), videos: contenido ? videos.lista(a, contenido) : [], carpetaContenido: contenido, dia: a.dia, carpeta: a.carpeta, ajustes: a.ajustes, enviadosHoy: ap.enviadosHoy(a), equipo: equipoDe(a), agentes: a.leer('agentes') || [], oficina: a.leer('oficina') || null, tareas, piezas,
     consumo: resumenConsumo(a),
@@ -51,9 +52,9 @@ function estado(a, motor, claude, correo, contenido, sesion, nav, base) {
 }
 
 /** almacenes: { real } en la app; { demo } solo en las pruebas. */
-function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = almacenes.real?.carpeta ? path.join(almacenes.real.carpeta, 'Contenido') : null, abrirCarpeta = null, navegador = null, carpetaAgentes = null, elegirCarpeta = null, redCorreo, sesion = null, conCuenta = true, bovedaIa = null, redIa, token = crypto.randomBytes(24).toString('hex') }) {
+function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = almacenes.real?.carpeta ? path.join(almacenes.real.carpeta, 'Contenido') : null, abrirCarpeta = null, navegador = null, carpetaAgentes = null, elegirCarpeta = null, pc = null, redCorreo, sesion = null, conCuenta = true, bovedaIa = null, redIa, token = crypto.randomBytes(24).toString('hex') }) {
   const oyentes = new Set(); let aviso = null, puerto = 0, relojCorreo = null, cerrado = false;
-  const avisar = () => { if (cerrado) return; aviso ??= setTimeout(() => { aviso = null; const m = `data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion, nav, base))}\n\n`; for (const r of oyentes) r.write(m); }, 60); };
+  const avisar = () => { if (cerrado) return; aviso ??= setTimeout(() => { aviso = null; const m = `data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion, nav, base, proc))}\n\n`; for (const r of oyentes) r.write(m); }, 60); };
   const claude = almacenes.real?.carpeta ? new Claude(almacenes.real.carpeta, { conCuenta, ...(redIa ? { red: redIa } : {}) }) : null;
   if (claude) claude.alGastar = (de, u) => { if (!cerrado) anotarConsumo(almacenes.real, de, u); };
   const correo = almacenes.real?.carpeta ? new Correo(almacenes.real.carpeta, { boveda, red: redCorreo }) : null;
@@ -71,6 +72,10 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
   // El navegador y la carpeta se manejan con los permisos del panel: sin panel no existen.
   const base = carpetaAgentes && (() => a.leer('carpetaAgentes') || carpetaAgentes), nav = navegador && sesion && a.nombre === 'real' ? new Navegador({ driver: navegador, avisar, base }) : null;
   if (motores.real?.cerebro) { motores.real.cerebro.nav = nav; motores.real.cerebro.carpeta = base; }
+  // Los programas del computador: solo con la ventana de la app y conectada al panel.
+  const proc = pc && nav ? new Procesos({ ...pc, avisar, rutas: () => a.leer('programas') || {} }) : null, conProc = () => { if (!proc) throw new ErrorRegla('Para usar los programas de tu computador, abre la app de escritorio.'); return proc; };
+  if (motores.real?.cerebro) motores.real.cerebro.pc = proc;
+  const guardarFuncion = async (g, b) => { const s = (v, n) => String(v || '').trim().slice(0, n), pasos = (Array.isArray(b.pasos) ? b.pasos : []).map((p) => g.pasos[p.i] && { ...g.pasos[p.i], ejemplo: p.sinEjemplo ? '' : g.pasos[p.i].ejemplo, nota: s(p.nota, 200) }).filter(Boolean); if (!pasos.length) throw new ErrorRegla('Deja al menos un paso.'); await sesion.aprender({ clave: g.agente, nombre: s(b.nombre, 80) || g.nombre, para: s(b.para, 300), pasos }); a.evento('tuyo', `Enseñaste a ${deEquipo(g.agente).nombre}: ${s(b.nombre, 80) || g.nombre}`); return pasos; };
   const conPc = () => { conNav().libre(); if (nav.grabando) dirige(); };
   const conWhatsapp = (x) => { const yo = deEquipo(x); if (!yo.whatsapp) throw new ErrorRegla(`${yo.nombre} no tiene permiso para ver tu WhatsApp. Dáselo desde el panel.`, 403); return { ...yo, instrucciones: [yo.instrucciones, ...yo.funciones.map((f) => `${f.nombre}: ${f.pasos.map((p) => p.nota).filter(Boolean).join('. ')}`)].filter(Boolean).join('\n') }; };
   const pensarWa = (yo) => (o) => motor.cerebro.c.consultar({ ...o, de: { agente: yo.id, titulo: 'Respuesta de WhatsApp' }, datos: { ...o.datos, indicacionesDeLaEmpresa: yo.instrucciones } });
@@ -100,7 +105,10 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
       await sesion.sitio({ url, que, claves, antes: b.antes ? { url: s(b.antes.url, 300), que: s(b.antes.que, 300) } : null }); a.evento('tuyo', claves.length ? `Diste acceso a ${new URL(url).hostname}` : `Quitaste el acceso a ${new URL(url).hostname}`);
     },
     'POST /api/navegador/terminar': () => conNav().terminarGrabacion(), 'POST /api/navegador/olvidar': () => conNav().olvidarGrabacion(),
-    'POST /api/navegador/aprender': async (b) => { conNav(); dirige(); const g = nav.grabando; if (!g?.lista) throw new ErrorRegla('Termina primero la grabación.'); const s = (v, n) => String(v || '').trim().slice(0, n), pasos = (Array.isArray(b.pasos) ? b.pasos : []).map((p) => g.pasos[p.i] && { ...g.pasos[p.i], ejemplo: p.sinEjemplo ? '' : g.pasos[p.i].ejemplo, nota: s(p.nota, 200) }).filter(Boolean); if (!pasos.length) throw new ErrorRegla('Deja al menos un paso.'); await sesion.aprender({ clave: g.agente, nombre: s(b.nombre, 80) || g.nombre, para: s(b.para, 300), pasos }); a.evento('tuyo', `Enseñaste a ${deEquipo(g.agente).nombre}: ${s(b.nombre, 80) || g.nombre}`); nav.olvidarGrabacion(); const x = deEquipo(g.agente), faltan = [...new Set(pasos.map((p) => (p.tipo === 'ir' ? p.nombre : p.sitio && `https://${p.sitio}`)).filter((u) => u && !asistido(u) && !soloPersona(u) && !x.enlaces.some((e) => permitido(u, e.url))).map(anfitrion))]; return { faltan }; },
+    'POST /api/navegador/aprender': async (b) => { conNav(); dirige(); const g = nav.grabando; if (!g?.lista) throw new ErrorRegla('Termina primero la grabación.'); const pasos = await guardarFuncion(g, b); nav.olvidarGrabacion(); const x = deEquipo(g.agente), faltan = [...new Set(pasos.map((p) => (p.tipo === 'ir' ? p.nombre : p.sitio && `https://${p.sitio}`)).filter((u) => u && !asistido(u) && !soloPersona(u) && !x.enlaces.some((e) => permitido(u, e.url))).map(anfitrion))]; return { faltan }; },
+    'POST /api/pc/ensenar': async (b) => { conProc(); dirige(); const x = deEquipo(b.agente); if (!x.pc) throw new ErrorRegla(`${x.nombre} no tiene permiso para usar programas de tu computador. Dáselo en el panel, en su ficha.`, 403); if (nav.grabando) throw new ErrorRegla('Ya hay una grabación en el navegador. Termínala o descártala.'); await proc.ensenar({ agente: x.id, nombre: b.nombre, para: b.para }); },
+    'POST /api/pc/terminar': () => conProc().terminar(), 'POST /api/pc/olvidar': () => conProc().olvidar(), 'POST /api/pc/detener': () => conProc().detener(),
+    'POST /api/pc/aprender': async (b) => { conProc(); dirige(); const g = proc.grabando; if (!g?.lista) throw new ErrorRegla('Termina primero la grabación.'); await guardarFuncion(g, b); a.guardar('programas', { ...(a.leer('programas') || {}), ...g.rutas }); await proc.olvidar(); },
     // Con flujo, sigue los pasos que armó la empresa. Los datos de cada persona se quedan en este computador.
     'POST /api/navegador/whatsapp': async (b) => { conNav(); const yo = conWhatsapp(b.agente); return { borrador: await nav.responderChat({ yo, empresa: quien(a), servicios: a.ajustes.servicios, nota: b.nota, pensar: pensarWa(yo), flujo: yo.flujo.length ? await paraFlujo(yo) : null }) }; },
     'POST /api/navegador/whatsapp-probar': async (b) => { conNav(); const yo = conWhatsapp(b.agente); if (!yo.flujo.length) throw new ErrorRegla('Ese agente todavía no tiene un flujo. Ármalo en el panel, en su ficha.'); const chat = (Array.isArray(b.chat) ? b.chat : []).slice(-12).map((m) => ({ de: m?.de === 'empresa' ? 'empresa' : 'cliente', texto: String(m?.texto || '').slice(0, 600) })); if (chat.at(-1)?.de !== 'cliente' || !chat.at(-1).texto.trim()) throw new ErrorRegla('Escribe un mensaje como si fueras el cliente.'); return { prueba: await conFlujo({ ...(await paraFlujo(yo)), yo, prueba: chat, nota: '', pensar: pensarWa(yo), comun: { empresa: quien(a), servicios: a.ajustes.servicios } }) }; },
@@ -171,9 +179,9 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
       if (req.method === 'GET') {
         if (url.pathname === '/api/vivo') {
           res.writeHead(200, { ...SEGURIDAD, 'Content-Type': 'text/event-stream' });
-          res.write(`data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion, nav, base))}\n\n`); oyentes.add(res); req.on('close', () => oyentes.delete(res)); return;
+          res.write(`data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion, nav, base, proc))}\n\n`); oyentes.add(res); req.on('close', () => oyentes.delete(res)); return;
         }
-        if (url.pathname === '/api/estado') return json(200, estado(a, motor, claude, correo, contenido, sesion, nav, base));
+        if (url.pathname === '/api/estado') return json(200, estado(a, motor, claude, correo, contenido, sesion, nav, base, proc));
         const m = /^\/api\/empresa\/(\d+)$/.exec(url.pathname);
         if (m) {
           const e = a.empresa(id(m[1]));
@@ -214,7 +222,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
     enviarAprobada: async (n) => { try { await conCorreo().enviar(a, id(n), ap.registrarSalida); } finally { avisar(); } },
     senales: () => ({ claude: motor.conexion === 'lista' || (claude?.plan && !a.leer('espera')?.conexion) ? 'conectado' : a.leer('espera')?.conexion ? 'error' : 'falta', correo: correo?.estado.conectado ? 'conectado' : correo?.estado.error ? 'error' : 'falta', voz: (equipoVoz && !equipoVoz.clonar ? vozElegida(a) : miVoz.existe()) ? 'conectado' : 'falta' }),
     escuchar: (p = 0) => new Promise((ok, mal) => { http_.once('error', mal); http_.listen(p, '127.0.0.1', () => { puerto = http_.address().port; motor.iniciar(); if (a.nombre === 'real' && !equipoVoz && process.env.BIVOO_SIN_VOZ !== '1') revisarEquipo().then((e) => { equipoVoz = e; avisar(); }).catch((e) => console.error('Voz:', e.message)); correo?.recuperar().then(leerCorreo).catch(() => {}); relojCorreo = setInterval(() => leerCorreo().catch(() => {}), 3 * 60000); ok(`http://127.0.0.1:${puerto}/?llave=${token}`); }); }),
-    cerrar: () => new Promise((ok) => { cerrado = true; nav?.cerrar(); motor.parar(true); clearInterval(relojCorreo); clearTimeout(aviso); for (const r of oyentes) r.end(); http_.close(() => { for (const x of Object.values(almacenes)) x.cerrar(); ok(); }); http_.closeAllConnections(); }),
+    cerrar: () => new Promise((ok) => { cerrado = true; nav?.cerrar(); proc?.cerrar(); motor.parar(true); clearInterval(relojCorreo); clearTimeout(aviso); for (const r of oyentes) r.end(); http_.close(() => { for (const x of Object.values(almacenes)) x.cerrar(); ok(); }); http_.closeAllConnections(); }),
   };
 }
 module.exports = { crearServidor };

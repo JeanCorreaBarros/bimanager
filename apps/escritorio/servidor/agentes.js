@@ -13,7 +13,7 @@ const EQUIPO = [
   { id: 'ventas', nombre: 'Ventas', oficio: 'Prepara reuniones, objeciones y propuestas', herramientas: ['guardar_preparacion', 'guardar_propuesta'] },
   { id: 'calidad', nombre: 'Control de calidad', oficio: 'Comprueba datos, enlaces y ortografía', herramientas: ['dictaminar'] },
 ];
-const permisos = (x) => ({ enlaces: (x?.enlaces || []).filter((e) => publica(e.url)).slice(0, 10), carpeta: x?.carpeta === true, whatsapp: x?.whatsapp === true, flujo: x?.whatsapp === true && Array.isArray(x.flujo) ? x.flujo : [] });
+const permisos = (x) => ({ enlaces: (x?.enlaces || []).filter((e) => publica(e.url)).slice(0, 10), carpeta: x?.carpeta === true, whatsapp: x?.whatsapp === true, pc: x?.pc === true, flujo: x?.whatsapp === true && Array.isArray(x.flujo) ? x.flujo : [] });
 /** Los nueve de siempre con el nombre y las indicaciones que se eligieron en el panel, y después los agentes propios. Un agente propio solo puede entregar informes.
  * Uno de los nueve también recibe encargos si le dieron enlaces, carpeta o funciones: su trabajo de siempre no cambia. */
 function equipoDe(a) {

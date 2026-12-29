@@ -74,6 +74,8 @@ INSERT INTO plan(nombre,descripcion,orden,equipos,usuarios,agentes,permisos) SEL
 ALTER TABLE empresa ADD COLUMN IF NOT EXISTS plan_id uuid REFERENCES plan(id);
 -- trabajo: quién define el plan del día y qué clave de IA se usa. ia_clave va cifrada; la empresa dueña del sistema nunca tiene una.
 ALTER TABLE empresa ADD COLUMN IF NOT EXISTS trabajo jsonb NOT NULL DEFAULT '{}';
+-- perfil: { sector, objetivos }. Con él se recomiendan opciones y agentes.
+ALTER TABLE empresa ADD COLUMN IF NOT EXISTS perfil jsonb NOT NULL DEFAULT '{}';
 ALTER TABLE empresa ADD COLUMN IF NOT EXISTS ia_clave text CONSTRAINT propia_sin_clave CHECK (ia_clave IS NULL OR NOT propia);
 UPDATE empresa SET plan_id=(SELECT id FROM plan ORDER BY orden,nombre LIMIT 1) WHERE plan_id IS NULL AND NOT propia;
 

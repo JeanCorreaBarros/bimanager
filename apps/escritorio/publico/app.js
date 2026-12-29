@@ -2,6 +2,7 @@ import { crearOficina, retrato } from '/oficina/oficina.js';
 import { conPuestos, equipoCon, oficinaBase } from '/oficina/modelo.js';
 import { ANCHO, ALTO, DIBUJOS, VOCES, MUSICAS, estiloDe, loQueDice, preparar, prepararGrabacion, conVoz, sonido, listo, dibujar, exportar, exportarImagenes, dibujarPagina, paginasDe, altoDe } from '/video.js';
 import { verNavegador } from '/navegador.js';
+import { verEnsenar } from '/ensenar.js';
 import { verAyuda } from '/ayuda.js';
 import { verConsumo } from '/consumo.js';
 const $ = (s) => document.querySelector(s);
@@ -398,10 +399,10 @@ function verAjustes(main) {
 }
 
 // ---------- Marco ----------
-const PANTALLAS = { oficina: ['Oficina', verOficina], plan: ['Plan del día', verPlan], embudo: ['Embudo', verEmbudo], aprobar: ['Por aprobar', verAprobar], contenido: ['Contenido', verContenido], calendario: ['Calendario', verCalendario], resultados: ['Resultados', verResultados], consumo: ['Consumo', (m) => verConsumo(m, { h, estado: () => S, fecha, hora })], navegador: ['Navegador', (m) => verNavegador(m, { h, pedir, avisar, bloque, estado: () => S })], ajustes: ['Ajustes', verAjustes], ayuda: ['Ayuda', (m) => verAyuda(m, { h, estado: () => S, ir })] };
+const PANTALLAS = { oficina: ['Oficina', verOficina], plan: ['Plan del día', verPlan], embudo: ['Embudo', verEmbudo], aprobar: ['Por aprobar', verAprobar], contenido: ['Contenido', verContenido], calendario: ['Calendario', verCalendario], resultados: ['Resultados', verResultados], consumo: ['Consumo', (m) => verConsumo(m, { h, estado: () => S, fecha, hora })], navegador: ['Navegador', (m) => verNavegador(m, { h, pedir, avisar, bloque, estado: () => S })], ensenar: ['Enseñar', (m) => verEnsenar(m, { h, pedir, avisar, bloque, estado: () => S, ir })], ajustes: ['Ajustes', verAjustes], ayuda: ['Ayuda', (m) => verAyuda(m, { h, estado: () => S, ir })] };
 /** Qué opción del panel enciende cada pantalla. Las que no están aquí se ven siempre. */
-const DEPENDE = { plan: ['plan'], embudo: ['clientes'], contenido: ['contenido'], calendario: ['calendario'], resultados: ['resultados'], consumo: ['consumo'], navegador: ['navegador', 'whatsapp', 'ensenar', 'carpetas'] };
-const seVe = (p) => { const k = DEPENDE[p], o = S.sesion?.plan; if (p === 'navegador' && !S.navegador) return false; return !k || !o?.opciones || (k.some((x) => (o.opciones[x] || 'si') === 'si') && !o.ocultas?.includes(k[0])); };
+const DEPENDE = { plan: ['plan'], embudo: ['clientes'], contenido: ['contenido'], calendario: ['calendario'], resultados: ['resultados'], consumo: ['consumo'], navegador: ['navegador', 'whatsapp', 'carpetas'], ensenar: ['ensenar'] };
+const seVe = (p) => { const k = DEPENDE[p], o = S.sesion?.plan; if ((p === 'navegador' || p === 'ensenar') && !S.navegador) return false; return !k || !o?.opciones || (k.some((x) => (o.opciones[x] || 'si') === 'si') && !o.ocultas?.includes(k[0])); };
 const fijos = {}; // cada pantalla se crea una vez; así la oficina no se reinicia al cambiar
 function ir(p) {
   if (!seVe(p)) { avisar(`${PANTALLAS[p][0]} está oculta o apagada en tu empresa.`); p = pantalla !== p && seVe(pantalla) ? pantalla : 'oficina'; }

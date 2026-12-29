@@ -104,10 +104,10 @@ export async function empresas(yo) {
     FROM empresa e LEFT JOIN plan p ON p.id=e.plan_id ORDER BY e.propia DESC, e.creada`);
 }
 export async function crearEmpresa(yo, d) {
-  soloMaestro(yo); const n = texto(d.empresa, 'el nombre de la empresa'), p = texto(d.nombre, 'el nombre de la persona'), c = correoValido(d.correo);
+  soloMaestro(yo); const n = texto(d.empresa, 'el nombre de la empresa'), p = texto(d.nombre, 'el nombre de la persona'), c = correoValido(d.correo), { opcionesPara, perfilValido } = await import('./planes.js'), perfil = perfilValido(d);
   return tx(async (x) => {
     const [pl] = await x("SELECT id FROM plan WHERE $1='' OR id::text=$1 ORDER BY orden,nombre LIMIT 1", [String(d.plan || '')]); if (!pl) throw new Aviso('Elige un plan.');
-    const codigo = await codigoLibre(x, n), [e] = await x('INSERT INTO empresa(codigo,nombre,ciudad,plan_id) VALUES($1,$2,$3,$4) RETURNING id', [codigo, n, String(d.ciudad || '').trim().slice(0, 80), pl.id]);
+    const codigo = await codigoLibre(x, n), [e] = await x('INSERT INTO empresa(codigo,nombre,ciudad,plan_id,perfil,opciones) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb) RETURNING id', [codigo, n, String(d.ciudad || '').trim().slice(0, 80), pl.id, JSON.stringify(perfil || {}), JSON.stringify(perfil ? opcionesPara(perfil) : {})]);
     const [u] = await x("INSERT INTO usuario(empresa_id,correo,nombre,rol) VALUES($1,$2,$3,'dueno') RETURNING id", [e.id, c, p]);
     await anotar(x, e.id, yo.nombre, 'Creó la empresa'); return { codigo, empresa: n, nombre: p, correo: c, llave: await invitar(x, u.id) };
   });

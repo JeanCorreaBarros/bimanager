@@ -4,6 +4,7 @@ import { q, tx } from './db.js';
 import { Aviso, limpiarCodigo } from './seguridad.js';
 import { ajustarEquipos, anotar, exigir, soloMaestro } from './negocio.js';
 import { OPCIONES, enFrase } from './opciones.js';
+import { OBJETIVOS, recomendadas, SECTORES } from './sectores.js';
 const entero = (min, max) => z.coerce.number().int().min(min).max(max);
 const PLAN = z.object({ nombre: z.string().trim().min(2).max(40), descripcion: z.string().trim().max(160).default(''), equipos: entero(1, 50), usuarios: entero(1, 500), agentes: entero(0, 12), permisos: z.object(Object.fromEntries(OPCIONES.map(([k]) => [k, z.boolean().default(false)]))) });
 const MAL = { nombre: 'El nombre va de 2 a 40 letras.', descripcion: 'La descripción va hasta 160 letras.', equipos: 'Los computadores van de 1 a 50.', usuarios: 'Los usuarios van de 1 a 500.', agentes: 'Los agentes propios van de 0 a 12.' };
@@ -56,6 +57,15 @@ export async function guardarExtras(yo, codigo, datos) {
     const [e] = await x('SELECT id,propia FROM empresa WHERE codigo=$1 FOR UPDATE', [limpiarCodigo(codigo)]); if (!e) throw new Aviso('Esa empresa no existe.', 404); if (e.propia) throw new Aviso('Tu propia empresa no tiene límites de plan.');
     await x('UPDATE empresa SET extras=$2::jsonb WHERE id=$1', [e.id, JSON.stringify(extras)]); await aplicar(x, e.id); await anotar(x, e.id, yo.nombre, 'Cambió las opciones permitidas');
   });
+}
+/** Sector y objetivos, revisados. Vacío si no se eligieron. */
+export function perfilValido({ sector, objetivos = [] }) { if (!sector) return null; if (!Object.hasOwn(SECTORES, sector)) throw new Aviso('Elige el sector.'); const l = [...new Set(objetivos)].filter((o) => Object.hasOwn(OBJETIVOS, o)); if (!l.length) throw new Aviso('Elige al menos un objetivo.'); return { sector, objetivos: l }; }
+/** Enciende lo que piden los objetivos y apaga lo demás. Dónde se ve cada pantalla no cambia, y el celular tampoco. */
+export function opcionesPara(perfil, antes = {}) { const si = recomendadas(perfil.objetivos), r = { ...antes }; for (const [k, , , m] of OPCIONES) if (m.apagar && k !== 'movil') { const { activa, ...o } = r[k] || {}; if (!si.has(k)) o.activa = false; if (Object.keys(o).length) r[k] = o; else delete r[k]; } return r; }
+export const perfilDe = async (yo) => { exigir(yo, 'administrar'); const p = (await q('SELECT perfil FROM empresa WHERE id=$1', [yo.empresa_id]))[0].perfil; return p.sector ? p : null; };
+export async function guardarPerfil(yo, datos) {
+  exigir(yo, 'administrar'); const p = perfilValido(datos); if (!p) throw new Aviso('Elige el sector.');
+  return tx(async (x) => { const [e] = await x('SELECT opciones FROM empresa WHERE id=$1 FOR UPDATE', [yo.empresa_id]); await x('UPDATE empresa SET perfil=$2::jsonb,opciones=$3::jsonb WHERE id=$1', [yo.empresa_id, JSON.stringify(p), JSON.stringify(opcionesPara(p, e.opciones))]); await x('UPDATE diseno SET version=version+1 WHERE empresa_id=$1', [yo.empresa_id]); await anotar(x, yo.empresa_id, yo.nombre, 'Cambió el sector y los objetivos de la empresa'); });
 }
 /** La empresa apaga u oculta. Lo que su plan no trae no se puede tocar y se conserva como estaba. datos: { clave: { activa, escritorio, movil } } */
 export async function guardarOpciones(yo, datos) {
