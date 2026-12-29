@@ -143,16 +143,16 @@ export function revisarOficina(e) {
   const todos = e.pisos.flatMap((o) => o.muebles); if (todos.length > LIMITES.total) return `La oficina puede tener hasta ${LIMITES.total} muebles entre todos los pisos.`;
   const con = todos.filter((m) => m.agente).map((m) => m.agente); return new Set(con).size === con.length ? '' : 'Un agente tiene dos puestos.';
 }
-const tiene = (o, tipo) => o.muebles.find((m) => m.tipo === tipo);
+export const tiene = (o, tipo) => o.muebles.find((m) => m.tipo === tipo);
 /** Por dónde se pasa de un piso a otro: el ascensor llega a todos los que lo tienen; la escalera, al de al lado. */
-const pasoEntre = (e, a, b) => { for (const t of ['ascensor', 'escalera']) { const x = tiene(e.pisos[a], t), y = tiene(e.pisos[b], t); if (x && y && (t === 'ascensor' || Math.abs(a - b) === 1)) return [x, y]; } return null; };
+const pasoEntre = (e, a, b, andando) => { for (const t of andando ? ['escalera', 'ascensor'] : ['ascensor', 'escalera']) { const x = tiene(e.pisos[a], t), y = tiene(e.pisos[b], t); if (x && y && (t === 'ascensor' || Math.abs(a - b) === 1)) return [x, y]; } return null; };
 function ruta(e, a, b) { const de = new Map([[a, null]]), cola = [a]; for (const n of cola) { if (n === b) break; for (let k = 0; k < e.pisos.length; k++) if (!de.has(k) && pasoEntre(e, n, k)) { de.set(k, n); cola.push(k); } } if (!de.has(b)) return null; const r = []; for (let n = b; n != null; n = de.get(n)) r.unshift(n); return r; }
 /** Pisos a los que no se puede llegar desde el primero. */
 export const sinPaso = (e) => e.pisos.filter((o, i) => i && !ruta(e, 0, i)).map((o) => o.nombre);
-/** Camino entre dos puntos { x, y, piso }. Un paso con «piso» es la llegada a otro piso. */
-export function recorrido(e, mapas, a, b) {
+/** Camino entre dos puntos { x, y, piso }. Un paso con «piso» es la llegada a otro piso; «por» trae la escalera o el ascensor de cada lado. andando: prefiere la escalera si el piso está al lado. */
+export function recorrido(e, mapas, a, b, andando = false) {
   const anda = (piso, de, hasta) => camino(mapas[piso], de, hasta).map(({ x, y }) => ({ x, y })); if (a.piso === b.piso) return anda(a.piso, a, b); const r = ruta(e, a.piso, b.piso); if (!r) return [{ x: b.x, y: b.y, piso: b.piso }]; let p = a; const pasos = [];
-  for (let i = 1; i < r.length; i++) { const [x, y] = pasoEntre(e, r[i - 1], r[i]).map((m) => sitiosDe(m).sitios[0]); pasos.push(...anda(r[i - 1], p, x), { x: y.x, y: y.y, piso: r[i] }); p = y; }
+  for (let i = 1; i < r.length; i++) { const por = pasoEntre(e, r[i - 1], r[i], andando), [x, y] = por.map((m) => sitiosDe(m).sitios[0]); pasos.push(...anda(r[i - 1], p, x), { x: y.x, y: y.y, piso: r[i], por }); p = y; }
   return [...pasos, ...anda(b.piso, p, b)];
 }
 

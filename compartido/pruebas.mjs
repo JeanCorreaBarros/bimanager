@@ -58,3 +58,7 @@ test('no se guarda una oficina con muebles encimados, fuera o atravesando una pa
   assert.match(revisarOficina(con({ tipo: 'escritorio', x: e.x, y: e.y })), /Choca/); assert.match(revisarOficina(con({ tipo: 'planta', x: o.ancho, y: 0 })), /se sale/i); assert.match(revisarOficina(con({ tipo: 'alfombra', x: 3.5, y: 0 })), /pared/);
   assert.equal(revisarOficina({ pisos: [agregar(o, 'planta')] }), ''); assert.notEqual(revisarOficina({ pisos: [] }), ''); assert.ok(Object.values(MUEBLES).every((m) => m.nombre));
 });
+test('cada cambio de piso dice por dónde: ascensor, o escalera para quien prefiere andar', () => {
+  const t = plantilla('trespisos'), por = (b, andando) => recorrido(t, t.pisos.map(mapaDe), { x: 1, y: 9, piso: 0 }, { x: 10, y: 5, piso: b }, andando).filter((p) => p.piso != null).map((p) => p.por.map((m) => m.tipo).join());
+  assert.deepEqual(por(1), ['ascensor,ascensor']); assert.deepEqual(por(1, true), ['escalera,escalera']); assert.deepEqual(por(2, true), ['ascensor,ascensor']);
+});
