@@ -1,0 +1,161 @@
+'use strict';
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const EQUIPO = require('./agentes');
+const { ErrorRegla } = require('./reglas');
+const { Almacen, sumarDias } = require('./almacen');
+const { Motor } = require('./motor');
+const { MotorReal } = require('./motor-real');
+const { Claude } = require('./claude');
+const { Cerebro } = require('./cerebro');
+const { Correo } = require('./correo');
+const demo = require('./demo');
+const { estadoPlan } = require('./plan');
+const { fechasEntre } = require('./contenido');
+const ap = require('./aprobacion');
+const videos = require('./videos');
+const { narrar, miVoz, MAX_GRABACION } = require('./voz');
+
+const PUBLICO = path.join(__dirname, '..', 'publico');
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png' };
+const SEGURIDAD = { 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' };
+
+function estado(a, motor, claude, correo, contenido) {
+  const tareas = a.todos("SELECT id,tipo,agente,empresa_id,titulo,estado,avance,duracion FROM tarea WHERE estado IN ('pendiente','en_curso') ORDER BY id");
+  for (const t of tareas) t.avance = motor.avances.get(t.id) ?? t.avance;
+  const piezas = a.todos("SELECT p.*, e.nombre empresa, e.contacto FROM pieza p LEFT JOIN empresa e ON e.id=p.empresa_id WHERE p.estado='por_aprobar' ORDER BY p.tipo<>'mensaje', p.id");
+  for (const p of piezas) p.fallos = ap.fallosDe(a, p);
+  const n = (sql) => a.uno(sql).n;
+  return {
+    fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null }, miVoz: miVoz.existe(), espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
+    listas: a.todos("SELECT p.*, e.nombre empresa, e.contacto, e.canal FROM pieza p JOIN empresa e ON e.id=p.empresa_id WHERE p.estado IN ('aprobada','enviando') AND p.tipo IN ('mensaje','propuesta') ORDER BY p.id"), encendido: !!a.leer('encendido'), videos: contenido ? videos.lista(a, contenido) : [], carpetaContenido: contenido, dia: a.dia, carpeta: a.carpeta, ajustes: a.ajustes, enviadosHoy: ap.enviadosHoy(a), equipo: EQUIPO, tareas, piezas,
+    hechas: Object.fromEntries(a.todos("SELECT agente, COUNT(*) n FROM tarea WHERE estado='hecha' GROUP BY agente").map((x) => [x.agente, x.n])),
+    empresas: a.todos('SELECT id,nombre,sector,web,estado,puntuacion,canal,motivo FROM empresa ORDER BY id'),
+    eventos: a.todos('SELECT * FROM (SELECT * FROM evento ORDER BY id DESC LIMIT 80) ORDER BY id'), chat: a.todos('SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 80) ORDER BY id'),
+    citas: a.todos("SELECT * FROM cita WHERE estado<>'cancelada' ORDER BY dia, hora"), exclusion: a.todos('SELECT nombre, MIN(motivo) motivo, MIN(fecha) fecha FROM exclusion GROUP BY nombre'),
+    resultados: {
+      contactadas: n("SELECT COUNT(DISTINCT empresa_id) n FROM pieza WHERE tipo='mensaje' AND estado='enviada'"), mensajes: n("SELECT COUNT(*) n FROM pieza WHERE tipo='mensaje' AND estado='enviada'"),
+      respuestas: n("SELECT COUNT(DISTINCT empresa_id) n FROM pieza WHERE tipo='mensaje' AND respuesta IS NOT NULL"), reuniones: n("SELECT COUNT(DISTINCT empresa_id) n FROM pieza WHERE tipo='mensaje' AND respuesta='reunion'"),
+      propuestas: n("SELECT COUNT(*) n FROM pieza WHERE tipo='propuesta' AND estado='enviada'"), ventas: n("SELECT COUNT(*) n FROM empresa WHERE estado='ganada'"),
+      variantes: a.todos("SELECT variante, COUNT(DISTINCT empresa_id) enviados, COUNT(DISTINCT CASE WHEN respuesta IS NOT NULL THEN empresa_id END) respuestas, COUNT(DISTINCT CASE WHEN respuesta='reunion' THEN empresa_id END) reuniones FROM pieza WHERE tipo='mensaje' AND estado='enviada' GROUP BY variante ORDER BY reuniones*1.0/COUNT(DISTINCT empresa_id) DESC"),
+    },
+  };
+}
+
+/** almacenes: { real } en la app; { demo } solo en las pruebas. */
+function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = almacenes.real?.carpeta ? path.join(almacenes.real.carpeta, 'Contenido') : null, abrirCarpeta = null, redCorreo, token = crypto.randomBytes(24).toString('hex') }) {
+  const oyentes = new Set(); let aviso = null, puerto = 0, relojCorreo = null;
+  const avisar = () => { aviso ??= setTimeout(() => { aviso = null; const m = `data: ${JSON.stringify(estado(a, motor, claude, correo, contenido))}\n\n`; for (const r of oyentes) r.write(m); }, 60); };
+  const claude = almacenes.real?.carpeta ? new Claude(almacenes.real.carpeta) : null;
+  const correo = almacenes.real?.carpeta ? new Correo(almacenes.real.carpeta, { boveda, red: redCorreo }) : null;
+  // Un envío cortado a mitad no se repite: queda en duda para que decida la persona.
+  almacenes.real?.hacer("UPDATE pieza SET notas='dudoso' WHERE estado='enviando'");
+  const leerCorreo = async () => { if (!correo) return; await correo.leer(almacenes.real, ap.recibirCorreo); avisar(); };
+  const conCorreo = () => { soloReal(); if (!correo) throw new ErrorRegla('El correo no está disponible.'); return correo; };
+  const motores = {}; if (almacenes.demo) motores.demo = new Motor(almacenes.demo, { alCambiar: avisar });
+  if (almacenes.real) motores.real = new MotorReal(almacenes.real, { alCambiar: avisar, cerebro: cerebro || new Cerebro(claude) });
+  if (!motores[modo]) modo = Object.keys(motores)[0];
+  const a = almacenes[modo], motor = motores[modo];
+  const soloReal = () => { if (a.nombre !== 'real') throw new ErrorRegla('Solo está en modo real.'); };
+  const id = (v) => { const n = Number(v); if (!Number.isSafeInteger(n)) throw new ErrorRegla('Dato no válido.', 400); return n; };
+
+  const RUTAS = {
+    'POST /api/encender': (b) => motor.encender(b.si === true),
+    'POST /api/chat': (b) => { if (a.nombre === 'demo') demo.conversar(a, motor, b.texto); else motor.conversar(b.texto); },
+    'POST /api/voz': (b) => narrar(b),
+    'POST /api/mi-voz/borrar': () => { soloReal(); miVoz.borrar(); a.evento('tuyo', 'Borraste la grabación de tu voz'); },
+    'POST /api/contenido/crear': (b) => { soloReal(); ap.crearContenido(a, motor, b); },
+    'POST /api/contenido/rehacer': (b) => { soloReal(); ap.rehacerVideo(a, id(b.id), b.musica, b.otro === true); },
+    'POST /api/contenido/diseno': (b) => { soloReal(); return { video: ap.probarDiseno(a, id(b.id), b.video) }; },
+    'POST /api/contenido/publicado': (b) => { soloReal(); ap.videoPublicado(a, id(b.id)); },
+    'POST /api/contenido/abrir': async () => { soloReal(); if (!abrirCarpeta) throw new ErrorRegla(`Tus videos están en ${contenido}`); fs.mkdirSync(contenido, { recursive: true }); await abrirCarpeta(contenido); },
+    'POST /api/ampliar': () => ap.ampliar(a, motor),
+    'POST /api/pieza/enviada': (b) => { soloReal(); ap.marcarEnviada(a, id(b.id)); },
+    'POST /api/correo/conectar': async (b) => { await conCorreo().conectar(b); leerCorreo(); },
+    'POST /api/correo/desconectar': () => conCorreo().desconectar(),
+    'POST /api/correo/prueba': (b) => conCorreo().probar(a, b.para, b.plantilla),
+    'POST /api/correo/plantilla': (b) => conCorreo().elegir(b.plantilla),
+    'POST /api/correo/vista': (b) => conCorreo().vista(a, b),
+    'POST /api/pieza/enviar': (b) => conCorreo().enviar(a, id(b.id), ap.registrarSalida, b.plantilla),
+    'POST /api/pieza/desaprobar': (b) => { soloReal(); ap.desaprobar(a, id(b.id)); },
+    'POST /api/empresa/respuesta': (b) => { soloReal(); ap.anotarRespuesta(a, id(b.id), b); },
+    'POST /api/empresa/reunion-hecha': (b) => { soloReal(); ap.reunionHecha(a, id(b.id), b.notas); },
+    'POST /api/dia': () => { if (a.nombre !== 'demo') throw new ErrorRegla('Solo está en la demo.'); demo.avanzarDia(a); motor.encender(true); },
+    'POST /api/reiniciar': () => { if (a.nombre !== 'demo') throw new ErrorRegla('Solo se puede reiniciar la demo.'); a.copiaDeSeguridad(); a.reiniciarDemo(); motor.recuperar(); },
+    // Ajustes y metas se guardan por separado: ninguno pisa al otro.
+    'POST /api/ajustes': (b) => { a.guardarAjustes({ ...b, metas: a.ajustes.metas }); a.evento('tuyo', 'Cambiaste los ajustes'); },
+    'POST /api/metas': (b) => { a.guardarAjustes({ ...a.ajustes, metas: b }); a.evento('tuyo', 'Cambiaste tus metas'); },
+    'POST /api/copia': () => ({ ruta: a.copiaDeSeguridad() }),
+    'POST /api/pieza/guardar': (b) => ap.guardar(a, id(b.id), b),
+    'POST /api/pieza/aprobar': (b) => ap.aprobar(a, id(b.id), b, { confirmo: b.confirmo === true, entregar: () => {} }), // nunca sale nada desde aquí
+    'POST /api/pieza/rechazar': (b) => ap.rechazar(a, id(b.id)),
+    'POST /api/pieza/cambios': (b) => ap.pedirCambios(a, id(b.id), b.nota),
+    'POST /api/empresa/nota': (b) => { const t = String(b.texto || '').trim().slice(0, 2000); if (!t) throw new ErrorRegla('Escribe la nota.', 400); a.empresa(id(b.id)); a.hacer('INSERT INTO nota(empresa_id,fecha,texto) VALUES(?,?,?)', b.id, new Date().toISOString(), t); },
+    'POST /api/empresa/excluir': (b) => a.tx(() => a.excluir(id(b.id), 'Decisión tuya')),
+    'POST /api/empresa/cerrar': (b) => ap.cerrar(a, id(b.id), b.estado, b.motivo),
+  };
+  const leerCuerpo = (req) => new Promise((ok, mal) => {
+    let t = ''; req.setEncoding('utf8');
+    req.on('data', (c) => { t += c; if (t.length > 100000) { mal(new ErrorRegla('Demasiado texto.', 413)); req.destroy(); } });
+    req.on('end', () => { try { const v = JSON.parse(t || '{}'); if (!v || typeof v !== 'object') throw 0; ok(v); } catch { mal(new ErrorRegla('Petición no válida.', 400)); } });
+    req.on('error', mal);
+  });
+
+  const http_ = http.createServer(async (req, res) => {
+    const json = (codigo, v) => { res.writeHead(codigo, { ...SEGURIDAD, 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(v)); };
+    try {
+      const local = [`127.0.0.1:${puerto}`, `localhost:${puerto}`];
+      if (!local.includes(req.headers.host)) return json(403, { error: 'Solo acceso local.' });
+      if (req.headers.origin && !local.some((h) => req.headers.origin === `http://${h}`)) return json(403, { error: 'Origen no permitido.' });
+      const url = new URL(req.url, 'http://127.0.0.1');
+      if (url.pathname === '/' && url.searchParams.get('llave') === token) { res.writeHead(303, { ...SEGURIDAD, Location: '/', 'Set-Cookie': `llave=${token}; HttpOnly; SameSite=Strict; Path=/` }); return res.end(); }
+      const galleta = /(?:^|; )llave=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '';
+      if (galleta.length !== token.length || !crypto.timingSafeEqual(Buffer.from(galleta), Buffer.from(token))) { res.writeHead(401, { ...SEGURIDAD, 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Abre Bi-vooManager desde su icono.'); }
+
+      if (req.method === 'GET') {
+        if (url.pathname === '/api/vivo') {
+          res.writeHead(200, { ...SEGURIDAD, 'Content-Type': 'text/event-stream' });
+          res.write(`data: ${JSON.stringify(estado(a, motor, claude, correo, contenido))}\n\n`); oyentes.add(res); req.on('close', () => oyentes.delete(res)); return;
+        }
+        if (url.pathname === '/api/estado') return json(200, estado(a, motor, claude, correo, contenido));
+        const m = /^\/api\/empresa\/(\d+)$/.exec(url.pathname);
+        if (m) {
+          const e = a.empresa(id(m[1]));
+          return json(200, { ...e, piezas: a.todos('SELECT * FROM pieza WHERE empresa_id=? ORDER BY id', e.id), notas: a.todos('SELECT * FROM nota WHERE empresa_id=? ORDER BY id DESC', e.id), eventos: a.todos("SELECT * FROM evento WHERE empresa_id=? AND tipo<>'entrega' ORDER BY id DESC", e.id) });
+        }
+        const vid = /^\/api\/video\/(\d+)$/.exec(url.pathname); if (vid) return videos.servir(a, contenido, id(vid[1]), req, res, SEGURIDAD, url.searchParams.has('descargar'), Number(url.searchParams.get('pagina')) || 0);
+        if (url.pathname === '/api/csv') { res.writeHead(200, { ...SEGURIDAD, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="bi-voomanager-${a.nombre}-${a.dia}.csv"` }); return res.end(a.csv()); }
+        const archivo = path.normalize(path.join(PUBLICO, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
+        if (!archivo.startsWith(PUBLICO + path.sep) || !fs.existsSync(archivo) || !fs.statSync(archivo).isFile()) return json(404, { error: 'No existe.' });
+        res.writeHead(200, { ...SEGURIDAD, 'Content-Type': TIPOS[path.extname(archivo)] || 'application/octet-stream' }); return fs.createReadStream(archivo).pipe(res);
+      }
+      const v = /^\/api\/video\/(\d+)$/.exec(url.pathname);
+      if (v && req.method === 'POST') {
+        soloReal(); const foto = req.headers['content-type'] === 'image/jpeg'; if (!foto && req.headers['content-type'] !== 'video/mp4') return json(415, { error: 'Formato no válido.' });
+        const partes = []; let n = 0; for await (const c of req) { n += c.length; if (n > videos.MAX_BYTES) throw new ErrorRegla('El video es demasiado grande.', 413); partes.push(c); }
+        if (foto) videos.guardarImagen(a, contenido, id(v[1]), Number(url.searchParams.get('pagina')) || 0, Buffer.concat(partes)); else videos.guardarVideo(a, contenido, id(v[1]), Buffer.concat(partes)); avisar(); return json(200, { bien: true });
+      }
+      if (url.pathname === '/api/mi-voz' && req.method === 'POST') {
+        soloReal(); if (req.headers['content-type'] !== 'audio/wav') return json(415, { error: 'Formato no válido.' });
+        const partes = []; let n = 0; for await (const c of req) { n += c.length; if (n > MAX_GRABACION) throw new ErrorRegla('La grabación es demasiado grande.', 413); partes.push(c); }
+        miVoz.guardar(Buffer.concat(partes), req.headers['x-permiso'] === 'si'); a.evento('tuyo', 'Grabaste la voz de los videos'); avisar(); return json(200, { bien: true });
+      }
+      const ruta = RUTAS[`${req.method} ${url.pathname}`];
+      if (!ruta) return json(404, { error: 'No existe.' });
+      if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(415, { error: 'Formato no válido.' });
+      let r; try { r = await ruta(await leerCuerpo(req)); } finally { avisar(); } json(200, r || { bien: true });
+    } catch (e) {
+      if (res.headersSent) return res.end();
+      if (e instanceof ErrorRegla) return json(e.codigo, { error: e.message, confirmable: !!e.confirmable });
+      console.error(e); json(500, { error: 'Algo falló. Tu trabajo sigue guardado.' });
+    }
+  });
+  return {
+    get motor() { return motor; }, token,
+    escuchar: (p = 0) => new Promise((ok, mal) => { http_.once('error', mal); http_.listen(p, '127.0.0.1', () => { puerto = http_.address().port; motor.iniciar(); correo?.recuperar().then(leerCorreo).catch(() => {}); relojCorreo = setInterval(() => leerCorreo().catch(() => {}), 3 * 60000); ok(`http://127.0.0.1:${puerto}/?llave=${token}`); }); }),
+    cerrar: () => new Promise((ok) => { motor.parar(true); clearInterval(relojCorreo); clearTimeout(aviso); for (const r of oyentes) r.end(); http_.close(() => { for (const x of Object.values(almacenes)) x.cerrar(); ok(); }); http_.closeAllConnections(); }),
+  };
+}
+module.exports = { crearServidor };

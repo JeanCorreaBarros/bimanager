@@ -1,0 +1,29 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { Almacen, sumarDias } = require('../servidor/almacen'), c = require('../servidor/contenido'), v = require('../servidor/videos'), ap = require('../servidor/aprobacion'), { usar } = require('../servidor/herramientas'), { Cerebro } = require('../servidor/cerebro'), { estadoPlan, planificar } = require('../servidor/plan');
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(3000)]), carpeta = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bivoo-')), base = (dia) => { const a = new Almacen(null, 'real'); a.guardar('dia', dia); return a; };
+test('festivos de Colombia 2027: 19, con el de Chiquinquirá', () => {
+  const l = c.fechasDelAno(2027), f = l.filter((x) => x.festivo).map((x) => x.dia); assert.deepEqual(f, ['2027-01-01', '2027-01-11', '2027-03-22', '2027-03-25', '2027-03-26', '2027-05-01', '2027-05-10', '2027-05-31', '2027-06-07', '2027-07-05', '2027-07-12', '2027-07-20', '2027-08-07', '2027-08-16', '2027-10-18', '2027-11-01', '2027-11-15', '2027-12-08', '2027-12-25']);
+  const dia = (n) => l.find((x) => x.nombre === n).dia; assert.deepEqual(['Día de la Madre', 'Día del Padre', 'Amor y Amistad', 'Carnaval de Barranquilla', 'Black Friday'].map(dia), ['2027-05-09', '2027-06-20', '2027-09-18', '2027-02-06', '2027-11-26']);
+});
+test('todo un año: mínimo 3 reels al día, temas distintos y cada saludo una vez y en su fecha', () => {
+  const a = base('2026-12-28'), m = c.memoriaEditorial(a), saludos = []; let antes = new Set();
+  for (let i = 0; i < 380; i++) { const dia = sumarDias('2026-12-28', i), l = c.planDelDia(a, dia, { reels: 3, extras: 2 }, m); assert.equal(l.filter((p) => p.formato === 'reel').length, 3, dia); assert.equal(l.length, 5); const t = new Set(l.map((p) => p.tema)); assert.equal(t.size, 5, dia); assert.ok(![...t].some((x) => antes.has(x)), 'repite tema de ayer ' + dia); antes = t; const s = l.filter((p) => p.servicio).map((p) => p.servicio); assert.equal(new Set(s).size, s.length); for (const p of l) if (p.fecha && !p.fecha.antes) { assert.equal(p.para, p.fecha.dia); saludos.push(p.fecha.nombre + p.para); } }
+  assert.equal(new Set(saludos).size, saludos.length); for (const n of ['Navidad', 'Nochebuena', 'Día de la Madre', 'Año Nuevo']) assert.equal(saludos.some((s) => s.startsWith(n)), n !== 'Navidad', n);
+});
+test('sin plataforma escolar no hay temas de colegio', () => { const a = base('2027-02-01'); a.guardarAjustes({ ...a.ajustes, servicios: a.ajustes.servicios.filter((s) => !/escolar/i.test(s.nombre)) }); const m = c.memoriaEditorial(a); for (let i = 0; i < 20; i++) assert.ok(c.planDelDia(a, sumarDias('2027-02-01', i), { reels: 3, extras: 2 }, m).every((p) => p.servicio !== 'escolar')); });
+test('mirar el plan no gasta temas y la agenda sigue a cada pieza', () => {
+  const a = base('2026-12-28'), uno = JSON.stringify(estadoPlan(a)); assert.equal(JSON.stringify(estadoPlan(a)), uno); const previsto = estadoPlan(a).agenda.map((x) => x.texto); planificar(a, { repartir() {} }, '08:00'); planificar(a, { repartir() {} }, '08:00');
+  const l = estadoPlan(a).agenda; assert.deepEqual(l.map((x) => x.texto), previsto); assert.ok(l.every((x) => x.estado === 'cola')); assert.equal(estadoPlan(a).semana.length, 7);
+});
+test('una galería guarda todas sus páginas, solo si se aprobó', () => {
+  const a = base('2026-12-28'), d = carpeta(), e = { dibujo: 'lista', titular: 'Hola' }; usar(a, 'creador', 'guardar_contenido', { asunto: 'Galería: Orden en la bodega', cuerpo: 'x', video: { formato: 'galeria', para: '2026-12-29', hora: '15:00', escenas: [e, e, e] } }); usar(a, 'calidad', 'dictaminar', { pieza: 1 });
+  assert.throws(() => v.guardarImagen(a, d, 1, 0, JPG), /aprueba/); ap.aprobar(a, 1, { video: { formato: 'reel', escenas: [e, e, e] } }, { entregar() {} }); assert.equal(JSON.parse(a.uno('SELECT video FROM pieza').video).formato, 'galeria', 'el formato no se cambia desde fuera'); assert.equal(a.uno('SELECT dia FROM cita').dia, '2026-12-29');
+  for (let i = 0; i < 4; i++) { assert.equal(v.lista(a, d)[0].listo, false); v.guardarImagen(a, d, 1, i, JPG); } const p = v.lista(a, d)[0]; assert.deepEqual([p.listo, p.paginas, p.nombres[3]], [true, 4, '01 orden en la bodega - 4.jpg']);
+  assert.throws(() => v.guardarImagen(a, d, 1, 4, JPG), /no existe/); assert.throws(() => v.guardarImagen(a, d, 1, 0, Buffer.alloc(5000)), /no es válida/); assert.throws(() => v.guardarVideo(a, d, 1, JPG), /no es válido/); ap.videoPublicado(a, 1); assert.equal(estadoPlan(a).metas.find((x) => x.texto.startsWith('Imágenes')).llevas, 1);
+});
+test('el creador recibe tema, formato y fecha, y una corrección los conserva', async () => {
+  const a = base('2026-12-30'), pedidos = [], cer = new Cerebro({ async consultar(o) { pedidos.push(o); const min = o.esquema.properties.escenas.minItems; return { titulo: 'Gracias por este año', escenas: Array(min).fill({ dibujo: 'fiesta', titular: 'Gracias por este año', resaltar: 'Gracias', apoyo: 'x' }), descripcion: 'x' }; } });
+  c.encargarPlan(a, { reels: 0, extras: 1 }); const t = a.uno("SELECT * FROM tarea WHERE tipo='contenido'"); usar(a, 'creador', ...(await cer.pensar(a, t))); assert.match(pedidos[0].sistema, /saludo de la empresa por Fin de año/); assert.ok(!('dice' in pedidos[0].esquema.properties.escenas.items.properties)); assert.match(a.uno('SELECT asunto FROM pieza').asunto, /^Imagen: /);
+  usar(a, 'calidad', 'dictaminar', { pieza: 1, fallos: ['Más corto'] }); usar(a, 'creador', ...(await cer.pensar(a, a.uno("SELECT * FROM tarea WHERE tipo='contenido' ORDER BY id DESC")))); const g = JSON.parse(a.uno('SELECT video FROM pieza').video); assert.deepEqual([g.formato, g.para, g.fecha.nombre], ['imagen', '2026-12-31', 'Fin de año']); assert.match(pedidos[1].sistema, /saludo de la empresa por Fin de año/);
+});

@@ -1,0 +1,12 @@
+node_modules/
+*.sqlite*
+*.csv
+*.clave
+Contenido/
+correo.json
+.env*
+datos/
+copias/
+instalador/
+.claude/
+Textos para learning.bi-voo.com.md
