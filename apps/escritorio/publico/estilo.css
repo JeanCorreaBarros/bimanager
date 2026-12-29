@@ -158,3 +158,4 @@ main.navegador{padding:0;display:grid;grid-template-columns:340px minmax(0,1fr);
 @media (max-width:1050px){.ayuda-cuerpo{grid-template-columns:1fr}.indice{position:static;max-height:none}.indice nav{display:none}}
 .instala{display:grid;gap:10px;justify-items:start;padding:16px;border-radius:14px;background:#f3efff;margin:10px 0 16px}.tu-voz .instala p{margin:0}.instala progress{width:100%;accent-color:#6d3cf5}.tu-voz h4{margin:14px 0 0}
 .indice .grupo{font-weight:700;margin:0;padding:0 10px}
+.producto{display:grid;line-height:1}.producto small{font-size:13px;line-height:1.1;font-weight:700;color:var(--azul)}.entrada .producto{font-size:22px}
