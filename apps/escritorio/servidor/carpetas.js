@@ -1,6 +1,6 @@
 'use strict';
 // La carpeta de los agentes. Pueden crear carpetas y documentos nuevos y leer los que hay. Nunca borran ni reemplazan nada.
-const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib'), os = require('node:os');
 const { ErrorRegla } = require('./reglas');
 const PARTE = /^[\p{L}\p{N}][\p{L}\p{N} ._()-]{0,59}$/u, RESERVADO = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i, TIPOS = ['.txt', '.md', '.csv'], HONDO = 4;
 const igual = (a, b) => path.relative(a, b) === '', contiene = (base, x) => { const r = path.relative(base, x); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
@@ -30,10 +30,33 @@ function guardar(base, { carpetas = [], archivos = [] }) {
   }
   return hechos;
 }
+/** Archivos que se pueden traer de una página: imágenes, documentos y medios. Nunca programas. */
+const BAJABLES = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.pdf', '.txt', '.md', '.csv', '.docx', '.xlsx', '.pptx', '.zip', '.mp3', '.mp4'], MAX_BAJAR = 50 * 1024 * 1024, MAX_SUBIR = 24 * 1024 * 1024;
+/** Un nombre que Windows acepte, sin importar lo que diga la página. */
+const nombreLimpio = (n) => { const { name, ext } = path.parse(String(n || '').split(/[\\/]/).at(-1)); return `${(name.normalize('NFC').replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 45).trim() || 'archivo')}${ext.toLowerCase()}`; };
+/** Ruta libre dentro de la carpeta para algo que se va a traer. */
+function sitioPara(base, carpeta, nombre) {
+  const n = nombreLimpio(nombre), ext = path.extname(n); if (!BAJABLES.includes(ext)) throw new ErrorRegla(`No se guardan archivos ${ext || 'sin tipo'}. Solo imágenes, documentos, audio, video y .zip.`);
+  const d = lugar(base, [carpeta, n].filter(Boolean).join('/')); fs.mkdirSync(path.dirname(d), { recursive: true }); const { dir, name } = path.parse(d); let r = d; for (let k = 2; fs.existsSync(r); k++) r = path.join(dir, `${name} (${k})${ext}`); return r;
+}
+function meter(base, carpeta, nombre, datos) { if (!datos.length) throw new ErrorRegla('Ese archivo llegó vacío.'); if (datos.length > MAX_BAJAR) throw new ErrorRegla('Ese archivo pasa de 50 MB.'); const d = sitioPara(base, carpeta, nombre); fs.writeFileSync(d, datos, { flag: 'wx' }); return path.relative(base, d); }
+/** Un .zip normal, sin programas de afuera. */
+function comprimir(l) {
+  const cuerpo = [], indice = []; let en = 0;
+  for (const { nombre, datos } of l) { const n = Buffer.from(nombre.replace(/\\/g, '/')), z = zlib.deflateRawSync(datos), crc = zlib.crc32(datos), c = Buffer.alloc(30), i = Buffer.alloc(46); c.writeUInt32LE(0x04034b50); c.writeUInt16LE(20, 4); c.writeUInt16LE(0x800, 6); c.writeUInt16LE(8, 8); c.writeUInt16LE(0x21, 12); c.writeUInt32LE(crc, 14); c.writeUInt32LE(z.length, 18); c.writeUInt32LE(datos.length, 22); c.writeUInt16LE(n.length, 26); i.writeUInt32LE(0x02014b50); i.writeUInt16LE(20, 4); c.copy(i, 6, 4, 30); i.writeUInt32LE(en, 42); cuerpo.push(c, n, z); indice.push(i, n); en += 30 + n.length + z.length; }
+  const t = Buffer.concat(indice), f = Buffer.alloc(22); f.writeUInt32LE(0x06054b50); f.writeUInt16LE(l.length, 8); f.writeUInt16LE(l.length, 10); f.writeUInt32LE(t.length, 12); f.writeUInt32LE(en, 16); return Buffer.concat([...cuerpo, t, f]);
+}
+/** Prepara un archivo de la carpeta para adjuntarlo. Una carpeta viaja comprimida, porque las páginas no reciben carpetas. */
+function paraSubir(base, ruta) {
+  const limpia = String(ruta || '').replace(/[\\/]+$/, ''), d = lugar(base, limpia); if (!fs.existsSync(d) || fs.lstatSync(d).isSymbolicLink()) throw new ErrorRegla(`No hay nada llamado «${limpia.slice(0, 80)}» en la carpeta.`);
+  if (fs.statSync(d).isFile()) { if (fs.statSync(d).size > MAX_SUBIR) throw new ErrorRegla('Ese archivo pasa de 24 MB.'); return { archivo: d, nombre: path.basename(d) }; }
+  const l = [], ver = (x) => { for (const e of fs.readdirSync(x, { withFileTypes: true })) { const p = path.join(x, e.name); if (e.isSymbolicLink()) continue; if (e.isDirectory()) ver(p); else if (e.isFile()) l.push(p); } }; ver(d); if (!l.length) throw new ErrorRegla('Esa carpeta está vacía.'); if (l.length > 200 || l.reduce((n, f) => n + fs.statSync(f).size, 0) > MAX_SUBIR) throw new ErrorRegla('Esa carpeta es muy grande para adjuntarla: hasta 200 archivos y 24 MB.');
+  const nombre = `${path.basename(d)}.zip`, archivo = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bivoo-adjunto-')), nombre); fs.writeFileSync(archivo, comprimir(l.map((f) => ({ nombre: path.relative(path.dirname(d), f), datos: fs.readFileSync(f) })))); return { archivo, nombre };
+}
 /** Qué hay en la carpeta, y el texto de los documentos que el trabajo nombra. */
 function mirar(base, trabajo = '') {
   const lista = [], ver = (d, n) => { if (n > HONDO || lista.length >= 200 || !fs.existsSync(d)) return; for (const x of fs.readdirSync(d, { withFileTypes: true })) { if (lista.length >= 200) return; if (x.isSymbolicLink() || x.name.startsWith('.')) continue; const p = path.join(d, x.name); if (x.isDirectory()) { lista.push(path.relative(base, p) + path.sep); ver(p, n + 1); } else if (x.isFile()) lista.push(path.relative(base, p)); } }; ver(base, 1);
   const pide = trabajo.toLowerCase(), leidos = lista.filter((f) => TIPOS.includes(path.extname(f).toLowerCase()) && [path.basename(f), path.parse(f).name].some((n) => n.length > 2 && pide.includes(n.toLowerCase()))).slice(0, 5).map((f) => { const p = path.join(base, f); return fs.statSync(p).size > 500000 ? { nombre: f, texto: 'Es demasiado grande para leerlo.' } : { nombre: f, texto: fs.readFileSync(p, 'utf8').slice(0, 8000) }; });
   return { lista, leidos };
 }
-module.exports = { revisarBase, guardar, mirar, lugar };
+module.exports = { revisarBase, guardar, mirar, lugar, sitioPara, meter, paraSubir, comprimir, MAX_BAJAR };
