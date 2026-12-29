@@ -22,14 +22,14 @@ const PUBLICO = path.join(__dirname, '..', 'publico');
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png' };
 const SEGURIDAD = { 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' };
 
-function estado(a, motor, claude, correo, contenido) {
+function estado(a, motor, claude, correo, contenido, sesion) {
   const tareas = a.todos("SELECT id,tipo,agente,empresa_id,titulo,estado,avance,duracion FROM tarea WHERE estado IN ('pendiente','en_curso') ORDER BY id");
   for (const t of tareas) t.avance = motor.avances.get(t.id) ?? t.avance;
   const piezas = a.todos("SELECT p.*, e.nombre empresa, e.contacto FROM pieza p LEFT JOIN empresa e ON e.id=p.empresa_id WHERE p.estado='por_aprobar' ORDER BY p.tipo<>'mensaje', p.id");
   for (const p of piezas) p.fallos = ap.fallosDe(a, p);
   const n = (sql) => a.uno(sql).n;
   return {
-    fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null }, miVoz: miVoz.existe(), espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
+    sesion: sesion?.ver() || null, fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null }, miVoz: miVoz.existe(), espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
     listas: a.todos("SELECT p.*, e.nombre empresa, e.contacto, e.canal FROM pieza p JOIN empresa e ON e.id=p.empresa_id WHERE p.estado IN ('aprobada','enviando') AND p.tipo IN ('mensaje','propuesta') ORDER BY p.id"), encendido: !!a.leer('encendido'), videos: contenido ? videos.lista(a, contenido) : [], carpetaContenido: contenido, dia: a.dia, carpeta: a.carpeta, ajustes: a.ajustes, enviadosHoy: ap.enviadosHoy(a), equipo: EQUIPO, tareas, piezas,
     hechas: Object.fromEntries(a.todos("SELECT agente, COUNT(*) n FROM tarea WHERE estado='hecha' GROUP BY agente").map((x) => [x.agente, x.n])),
     empresas: a.todos('SELECT id,nombre,sector,web,estado,puntuacion,canal,motivo FROM empresa ORDER BY id'),
@@ -45,10 +45,10 @@ function estado(a, motor, claude, correo, contenido) {
 }
 
 /** almacenes: { real } en la app; { demo } solo en las pruebas. */
-function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = almacenes.real?.carpeta ? path.join(almacenes.real.carpeta, 'Contenido') : null, abrirCarpeta = null, redCorreo, token = crypto.randomBytes(24).toString('hex') }) {
-  const oyentes = new Set(); let aviso = null, puerto = 0, relojCorreo = null;
-  const avisar = () => { aviso ??= setTimeout(() => { aviso = null; const m = `data: ${JSON.stringify(estado(a, motor, claude, correo, contenido))}\n\n`; for (const r of oyentes) r.write(m); }, 60); };
-  const claude = almacenes.real?.carpeta ? new Claude(almacenes.real.carpeta) : null;
+function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = almacenes.real?.carpeta ? path.join(almacenes.real.carpeta, 'Contenido') : null, abrirCarpeta = null, redCorreo, sesion = null, conCuenta = true, token = crypto.randomBytes(24).toString('hex') }) {
+  const oyentes = new Set(); let aviso = null, puerto = 0, relojCorreo = null, cerrado = false;
+  const avisar = () => { if (cerrado) return; aviso ??= setTimeout(() => { aviso = null; const m = `data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion))}\n\n`; for (const r of oyentes) r.write(m); }, 60); };
+  const claude = almacenes.real?.carpeta ? new Claude(almacenes.real.carpeta, { conCuenta }) : null;
   const correo = almacenes.real?.carpeta ? new Correo(almacenes.real.carpeta, { boveda, red: redCorreo }) : null;
   // Un envío cortado a mitad no se repite: queda en duda para que decida la persona.
   almacenes.real?.hacer("UPDATE pieza SET notas='dudoso' WHERE estado='enviando'");
@@ -62,6 +62,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
   const id = (v) => { const n = Number(v); if (!Number.isSafeInteger(n)) throw new ErrorRegla('Dato no válido.', 400); return n; };
 
   const RUTAS = {
+    ...(sesion ? { 'POST /api/sesion/salir': () => sesion.salir(), 'POST /api/sesion/panel': () => sesion.panel() } : {}),
     'POST /api/encender': (b) => motor.encender(b.si === true),
     'POST /api/chat': (b) => { if (a.nombre === 'demo') demo.conversar(a, motor, b.texto); else motor.conversar(b.texto); },
     'POST /api/voz': (b) => narrar(b),
@@ -117,9 +118,9 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
       if (req.method === 'GET') {
         if (url.pathname === '/api/vivo') {
           res.writeHead(200, { ...SEGURIDAD, 'Content-Type': 'text/event-stream' });
-          res.write(`data: ${JSON.stringify(estado(a, motor, claude, correo, contenido))}\n\n`); oyentes.add(res); req.on('close', () => oyentes.delete(res)); return;
+          res.write(`data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion))}\n\n`); oyentes.add(res); req.on('close', () => oyentes.delete(res)); return;
         }
-        if (url.pathname === '/api/estado') return json(200, estado(a, motor, claude, correo, contenido));
+        if (url.pathname === '/api/estado') return json(200, estado(a, motor, claude, correo, contenido, sesion));
         const m = /^\/api\/empresa\/(\d+)$/.exec(url.pathname);
         if (m) {
           const e = a.empresa(id(m[1]));
@@ -153,9 +154,13 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
     }
   });
   return {
-    get motor() { return motor; }, token,
+    get motor() { return motor; }, token, almacen: a, avisar,
+    // Para el enlace con el panel: enviar solo lo que una persona ya aprobó allí, y decir qué está conectado.
+    puedeEnviar: () => a.nombre === 'real' && !!correo?.estado.conectado,
+    enviarAprobada: async (n) => { try { await conCorreo().enviar(a, id(n), ap.registrarSalida); } finally { avisar(); } },
+    senales: () => ({ claude: motor.conexion === 'lista' || (claude?.plan && !a.leer('espera')?.conexion) ? 'conectado' : a.leer('espera')?.conexion ? 'error' : 'falta', correo: correo?.estado.conectado ? 'conectado' : correo?.estado.error ? 'error' : 'falta', voz: miVoz.existe() ? 'conectado' : 'falta' }),
     escuchar: (p = 0) => new Promise((ok, mal) => { http_.once('error', mal); http_.listen(p, '127.0.0.1', () => { puerto = http_.address().port; motor.iniciar(); correo?.recuperar().then(leerCorreo).catch(() => {}); relojCorreo = setInterval(() => leerCorreo().catch(() => {}), 3 * 60000); ok(`http://127.0.0.1:${puerto}/?llave=${token}`); }); }),
-    cerrar: () => new Promise((ok) => { motor.parar(true); clearInterval(relojCorreo); clearTimeout(aviso); for (const r of oyentes) r.end(); http_.close(() => { for (const x of Object.values(almacenes)) x.cerrar(); ok(); }); http_.closeAllConnections(); }),
+    cerrar: () => new Promise((ok) => { cerrado = true; motor.parar(true); clearInterval(relojCorreo); clearTimeout(aviso); for (const r of oyentes) r.end(); http_.close(() => { for (const x of Object.values(almacenes)) x.cerrar(); ok(); }); http_.closeAllConnections(); }),
   };
 }
 module.exports = { crearServidor };

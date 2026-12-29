@@ -384,12 +384,15 @@ function pintar() {
   for (const [k, b] of Object.entries(botones)) { if (k === pantalla) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); b.querySelector('b')?.remove(); const n = S.piezas.length + S.listas.length; if (k === 'aprobar' && n) b.append(h('b', {}, n)); }
   $('#aviso-modo').textContent = real() ? 'Nada se envía sin ti' : 'Empresas ficticias, nada se envía'; $('#pasar-dia').hidden = real();
   const cl = $('#claude'), k = S.encendido && (S.claude.conexion || (S.espera?.conexion ? 'falla' : null)); cl.hidden = !real() || !k; cl.className = k || ''; cl.textContent = { conectando: 'Conectando con tu Claude…', lista: 'Claude conectado', falla: 'Sin conexión con Claude' }[k] || '';
+  const s = S.sesion; $('#sesion').hidden = !s; if (s) { const t = $('#sesion span'); t.textContent = s.sinRed ? 'Sin conexión con el panel' : s.aviso || s.empresa; t.title = `${s.usuario}, ID ${s.codigo}${s.copiar === false ? '. No se copian datos al panel' : ''}`; t.className = s.sinRed || s.aviso ? 'mal' : ''; }
   $('#dia').textContent = fecha(S.dia); $('#pasar-dia').disabled = !S.empresas.length || S.tareas.length > 0; $('#pasar-dia').title = S.tareas.length ? 'Espera a que el equipo termine' : 'Llegan respuestas simuladas y vencen los seguimientos';
   $('#encender').setAttribute('aria-checked', S.encendido); $('#encender span').textContent = S.encendido ? 'Encendida' : 'Apagada';
   oficina?.actualizar(S); vista(); if ($('#ficha').open) pintarFicha();
 }
 $('#encender').setAttribute('aria-label', 'Oficina');
 $('#encender').onclick = () => pedir('/api/encender', { si: !S.encendido });
+$('#abrir-panel').onclick = () => pedir('/api/sesion/panel', {});
+{ const b = $('#salir'); let t; b.onclick = () => { if (!t) { b.textContent = '¿Cerrar? Pulsa otra vez'; t = setTimeout(() => { t = null; b.textContent = 'Cerrar sesión'; }, 4000); } else pedir('/api/sesion/salir', {}); }; }
 $('#pasar-dia').onclick = () => pedir('/api/dia', {});
 $('#ficha').addEventListener('click', (e) => { if (e.target === $('#ficha')) $('#ficha').close(); });
 let corte = null; const vivo = new EventSource('/api/vivo');

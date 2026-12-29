@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Oficina virtual donde un equipo de agentes ayuda a Bi-voo a conseguir reuniones.",
+  "panel": "",
   "main": "ventana/principal.js",
   "type": "commonjs",
   "scripts": {

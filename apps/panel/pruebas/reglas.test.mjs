@@ -98,3 +98,10 @@ test('desde la app no se llega al panel maestro, ni con el usuario maestro', asy
     await assert.rejects(async () => n.cambiarEstado(s, B, false), Aviso); assert.equal((await n.empresas(maestro)).length, antes);
   }
 });
+test('la app sabe qué se rechazó y qué espera, y solo retira lo que nadie decidió', async () => {
+  const s = await n.deApp((await entrar()).llave, true); await n.sincronizar(s, { ...vacio, piezas: [pie('r1', '1'), pie('r2', '1'), pie('r3', '1')] }); const de = async (e) => (await n.piezas(dueno)).find((p) => p.titulo === 'M ' + e);
+  await n.decidir(dueno, (await de('r1')).id, false); const r2 = await de('r2'); await n.decidir(dueno, r2.id, true, { asunto: r2.asunto, cuerpo: r2.cuerpo, antes: marca(r2) });
+  assert.ok((await n.rechazadas(s)).includes('r1')); assert.deepEqual((await n.esperan(s)).filter((p) => p.externo.startsWith('r')).map((p) => p.externo), ['r3']);
+  await n.sincronizar(s, { ...vacio, retiradas: ['r1', 'r2', 'r3'] }); assert.equal(await de('r3'), undefined); assert.equal((await de('r1')).estado, 'rechazada'); assert.equal((await de('r2')).estado, 'aprobada');
+  assert.equal((await n.esperan(await n.deApp((await entrar(B, 'cel')).llave))).length, 0, 'otra empresa no ve nada'); assert.equal((await entrar()).empresa.claude, 'clave');
+});

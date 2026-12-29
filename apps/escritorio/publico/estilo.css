@@ -94,3 +94,9 @@ a.boton{display:inline-block;color:inherit;text-decoration:none;border:2px solid
 .fechas{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-wrap:wrap;gap:8px 28px}.fechas small{color:var(--coral-osc);font-weight:700}
 .casilla.festivo>b{color:var(--coral-osc)}.casilla .especial{display:block;color:var(--coral-osc);font-weight:700;line-height:1.25}
 .cronograma+.pie{margin-top:8px}.dias li{grid-template-columns:56px 104px minmax(0,1fr)}.dias li .enlace{text-align:left}
+
+.sesion{display:flex;align-items:center;gap:10px;min-width:0}.sesion[hidden]{display:none}.sesion span{font-weight:700;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sesion .mal{color:var(--crema)}
+body.entrada{display:grid;grid:1fr/minmax(0,1fr);place-items:center;overflow:auto;padding:24px;background:radial-gradient(circle at 50% 35%,#4a3787,#241746 72%)}
+body.entrada main{width:min(460px,100%);min-height:auto;border-radius:12px;border:2px solid #000;background:var(--papel);padding:28px 30px;display:grid;gap:18px;overflow:visible}
+body.entrada .marca{display:flex;align-items:center;gap:10px;font:500 25px Pixelify,sans-serif}.entrada .marca img{display:block}.entrada form{display:grid;gap:14px}.entrada form button.principal{padding:11px 14px}.entrada p{max-width:58ch}.entrada ul{padding-left:20px;display:grid;gap:4px}
+.entrada #contenido{display:grid;gap:14px}

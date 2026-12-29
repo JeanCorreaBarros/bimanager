@@ -9,7 +9,7 @@ Bi-vooManager: un equipo de agentes que ayuda a conseguir reuniones y a crear co
 | Carpeta | Qué es | Estado |
 |---|---|---|
 | [`apps/panel`](apps/panel) | Panel web: empresas, usuarios, permisos, órdenes y aprobaciones. Next.js, Tailwind y PostgreSQL. | Funciona. Falta desplegarlo. |
-| [`apps/escritorio`](apps/escritorio) | App de Windows donde trabajan los agentes. Electron. | Funciona. Falta conectarla al panel. |
+| [`apps/escritorio`](apps/escritorio) | App de Windows donde trabajan los agentes. Electron. | Funciona. Se conecta al panel cuando se le pone su dirección. |
 | [`apps/movil`](apps/movil) | App para el celular. | Por construir. |
 | [`docs`](docs) | Cómo encajan las partes y cómo se conectan. | |
 

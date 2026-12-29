@@ -24,7 +24,7 @@ async function abrirSesion(usuario, dias, equipo = null) {
 async function identificar({ codigo, correo, clave, ip }) {
   codigo = limpiarCodigo(codigo); correo = limpiarCorreo(correo);
   await contar(`ip:${ip}`, 60, 15); await contar(`u:${codigo}:${correo}`, 8, 15);
-  const u = await uno('SELECT u.*, e.activa, e.codigo, e.nombre AS empresa FROM usuario u JOIN empresa e ON e.id=u.empresa_id WHERE e.codigo=$1 AND u.correo=$2', [codigo, correo]);
+  const u = await uno('SELECT u.*, e.activa, e.codigo, e.claude, e.nombre AS empresa FROM usuario u JOIN empresa e ON e.id=u.empresa_id WHERE e.codigo=$1 AND u.correo=$2', [codigo, correo]);
   if (!(await comprobarClave(clave, u?.clave))) throw new Aviso('El ID, el correo o la contraseña no coinciden.', 401);
   await q('DELETE FROM intento WHERE clave=$1', [huella(`u:${codigo}:${correo}`)]);
   return u;
@@ -238,7 +238,7 @@ export async function entrarApp({ marca, equipo, tipo = 'escritorio', ...d }) {
     if (!k.trabaja && tipo === 'escritorio' && u.rol !== 'ver' && !(await x('SELECT 1 FROM equipo WHERE empresa_id=$1 AND trabaja', [u.empresa_id])).length) { await x('UPDATE equipo SET trabaja=true WHERE id=$1', [k.id]); k.trabaja = true; }
     await x('UPDATE usuario SET ultima_entrada=now() WHERE id=$1', [u.id]); return k;
   });
-  return { llave: await abrirSesion(u.id, DIAS_APP, k.id), empresa: { codigo: u.codigo, nombre: u.empresa }, usuario: { nombre: u.nombre, rol: u.rol }, trabaja: k.trabaja, validoHasta: plazo() };
+  return { llave: await abrirSesion(u.id, DIAS_APP, k.id), empresa: { codigo: u.codigo, nombre: u.empresa, claude: u.claude }, usuario: { nombre: u.nombre, rol: u.rol }, trabaja: k.trabaja, validoHasta: plazo() };
 }
 /** Comprueba la llave de la app. Si la empresa está desactivada, la app recibe la orden de bloquearse. */
 export async function deApp(t, soloQuienTrabaja = false) {
@@ -268,6 +268,8 @@ export const sincronizar = (s, d) => tx(async (x) => {
     ON CONFLICT(empresa_id,externo) DO UPDATE SET nombre=excluded.nombre,ciudad=excluded.ciudad,sector=excluded.sector,estado=excluded.estado,ultimo_contacto=excluded.ultimo_contacto,sigue=excluded.sigue,actualizado=now()`, [s.empresa_id, c.externo, c.nombre, c.ciudad, c.sector, c.estado, c.ultimoContacto, c.sigue]);
   for (const p of d.piezas) await x(`INSERT INTO pieza(empresa_id,externo,cliente_externo,tipo,titulo,detalle,asunto,cuerpo) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
     ON CONFLICT(empresa_id,externo) DO UPDATE SET titulo=excluded.titulo,detalle=excluded.detalle,asunto=excluded.asunto,cuerpo=excluded.cuerpo WHERE pieza.estado='por_aprobar'`, [s.empresa_id, p.externo, p.clienteExterno, p.tipo, p.titulo, p.detalle, p.asunto, p.cuerpo]);
+  // La app retira lo que ya no espera a nadie (por ejemplo, porque se está reescribiendo). Lo decidido no se toca.
+  if (d.retiradas?.length) await x("DELETE FROM pieza WHERE empresa_id=$1 AND estado='por_aprobar' AND externo=ANY($2)", [s.empresa_id, d.retiradas]);
   for (const [i, g] of d.agentes.entries()) await x(`INSERT INTO agente(empresa_id,clave,nombre,oficio,estado,tarea,avance,orden) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
     ON CONFLICT(empresa_id,clave) DO UPDATE SET nombre=excluded.nombre,oficio=excluded.oficio,estado=excluded.estado,tarea=excluded.tarea,avance=excluded.avance,orden=excluded.orden,actualizado=now()`, [s.empresa_id, g.clave, g.nombre, g.oficio, g.estado, g.tarea, g.avance, i]);
   for (const v of d.actividad) await x('INSERT INTO actividad(empresa_id,externo,agente,texto,fecha) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [s.empresa_id, v.externo, v.agente, v.texto, v.fecha]);
@@ -275,8 +277,11 @@ export const sincronizar = (s, d) => tx(async (x) => {
   if (d.resumen) await x('INSERT INTO resumen VALUES($1,$2::jsonb,now()) ON CONFLICT(empresa_id) DO UPDATE SET datos=excluded.datos,actualizado=now()', [s.empresa_id, JSON.stringify(d.resumen)]);
 });
 /** Lo que una persona aprobó y falta por enviar. Quien pidió la baja nunca aparece. */
-export const aprobadas = (s) => q(`SELECT p.externo,p.tipo,p.asunto,p.cuerpo,p.decidida_por AS "aprobadaPor",p.decidida_en AS "aprobadaEn" FROM pieza p WHERE p.empresa_id=$1 AND p.estado='aprobada'
-  AND NOT EXISTS(SELECT 1 FROM cliente c WHERE c.empresa_id=p.empresa_id AND c.externo=p.cliente_externo AND c.estado='no_contactar') ORDER BY p.decidida_en LIMIT 50`, [s.empresa_id]);
+export const aprobadas = (s) => q(`SELECT p.externo,p.cliente_externo AS "clienteExterno",p.tipo,p.asunto,p.cuerpo,p.decidida_por AS "aprobadaPor",p.decidida_en AS "aprobadaEn" FROM pieza p WHERE p.empresa_id=$1 AND p.estado='aprobada'
+  AND NOT EXISTS(SELECT 1 FROM cliente c WHERE c.empresa_id=p.empresa_id AND c.externo=p.cliente_externo AND c.estado='no_contactar') ORDER BY p.decidida_en LIMIT 500`, [s.empresa_id]);
+/** Lo rechazado hace poco y lo que aún espera, para que la app quede igual que el panel. */
+export const rechazadas = async (s) => (await q("SELECT externo FROM pieza WHERE empresa_id=$1 AND estado='rechazada' AND decidida_en>now()-interval '60 days' ORDER BY decidida_en DESC LIMIT 500", [s.empresa_id])).map((p) => p.externo);
+export const esperan = (s) => q("SELECT id::text,externo,asunto,cuerpo FROM pieza WHERE empresa_id=$1 AND estado='por_aprobar' ORDER BY id LIMIT 500", [s.empresa_id]);
 export const marcarEnviada = (s, externo) => tx(async (x) => {
   const [p] = await x("UPDATE pieza SET estado='enviada',enviada_en=now() WHERE empresa_id=$1 AND externo=$2 AND estado='aprobada' RETURNING cliente_externo,decidida_por", [s.empresa_id, externo]);
   if (!p) throw new Aviso('Eso no está aprobado o ya se envió.', 409);

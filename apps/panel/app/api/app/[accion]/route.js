@@ -19,6 +19,7 @@ const FORMAS = {
     piezas: z.array(z.object({ externo, clienteExterno: t(80).nullable().default(null), tipo: z.enum(['mensaje', 'contenido']), titulo: t(200, 1), detalle: t(200).default(''), asunto: t(200).default(''), cuerpo: t(5000, 1) })).max(100).default([]),
     agentes: z.array(z.object({ clave: t(40, 1), nombre: t(80, 1), oficio: t(200).default(''), estado: z.enum(['trabajando', 'libre', 'pausa']), tarea: t(300).default(''), avance: z.number().int().min(0).max(100).nullable().default(null) })).max(30).default([]),
     actividad: z.array(z.object({ externo, agente: t(80).default(''), texto: t(500, 1), fecha: z.iso.datetime() })).max(200).default([]),
+    retiradas: z.array(externo).max(500).default([]),
     resumen: z.object({ nuevas: meta, mensajes: meta, reels: meta, reuniones: meta }).nullable().default(null),
   }),
 };
@@ -27,7 +28,7 @@ const HACER = {
   tomar: async (s) => ({ orden: await n.tomarOrden(s) }),
   terminar: async (s, d) => { await n.terminarOrden(s, d); },
   sincronizar: async (s, d) => { await n.sincronizar(s, d); },
-  aprobadas: async (s) => ({ piezas: await n.aprobadas(s) }),
+  aprobadas: async (s) => ({ piezas: await n.aprobadas(s), rechazadas: await n.rechazadas(s), esperan: await n.esperan(s) }),
   enviada: async (s, d) => { await n.marcarEnviada(s, d.externo); },
   salir: async (s) => { await n.salirApp(s); },
 };

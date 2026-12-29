@@ -91,19 +91,24 @@ class MotorReal extends Motor {
     }
     this.alCambiar();
   }
-  async conversar(texto) {
+  /** alGuardar(respuesta) se guarda junto con lo que hizo la Directora: una orden del panel nunca se hace dos veces. */
+  async conversar(texto, { alGuardar } = {}) {
     const { a } = this; texto = String(texto || '').trim().slice(0, 1000);
-    if (!texto || this.hablando) return;
-    a.decir('tu', texto); this.hablando = true; this.alCambiar();
+    if (!texto || this.hablando) return { esperar: true };
+    if (!alGuardar || this.repite !== texto) a.decir('tu', texto); this.repite = null; this.hablando = true; this.alCambiar();
     try {
       const r = await this.cerebro.conversar(a, texto); if (this.cerrado) return;
       a.tx(() => {
         if (r.accion === 'contenido') encargarUna(a, r.formato, r.tema, 'directora');
         if (r.accion === 'enfoque') { a.guardar('enfoque', r.enfoque.slice(0, 200) || null); a.evento('orden', `Nuevo enfoque de búsqueda: ${r.enfoque || 'sin preferencia'}`, { agente: 'directora' }); }
-        a.decir('directora', r.respuesta);
+        a.decir('directora', r.respuesta); alGuardar?.(r.respuesta);
       });
       if (r.accion === 'encender') this.encender(true); if (r.accion === 'apagar') this.encender(false);
-    } catch (e) { if (!this.cerrado) a.decir('directora', `Ahora no puedo responder. ${e.message}`); } finally { this.hablando = false; if (!this.cerrado) this.alCambiar(); }
+    } catch (e) {
+      if (this.cerrado) return;
+      if (alGuardar && e instanceof Pausa) { this.repite = texto; return { esperar: true }; } // la orden se intenta más tarde
+      a.decir('directora', `Ahora no puedo responder. ${e.message}`); return { error: e.message };
+    } finally { this.hablando = false; if (!this.cerrado) this.alCambiar(); }
   }
   iniciar() { this.cerrado = false; super.iniciar(); }
   parar(cerrar) { clearInterval(this.reloj); this.desconectar(); this.detener(); if (cerrar) this.cerrado = true; }

@@ -1,0 +1,113 @@
+'use strict';
+// Lleva al panel lo que pasa en la oficina y trae lo que las personas decidieron allí.
+// No aprueba nada por su cuenta: solo cumple la decisión de una persona, con el texto exacto que aprobó.
+const crypto = require('node:crypto'), { ErrorRegla } = require('./reglas'), { estadoPlan } = require('./plan'), EQUIPO = require('./agentes'), ap = require('./aprobacion');
+const { FORMATOS } = require('./contenido'), { FUERA } = require('./herramientas');
+const corto = (v, n) => String(v ?? '').replace(/\u0000/g, '').trim().slice(0, n).trim(), MAX_TEXTO = 5000, REINTENTO = 5 * 60000;
+const ESTADO = { contactada: 'contactada', seguimiento: 'contactada', reunion: 'con_reunion', propuesta: 'con_reunion', ganada: 'ganada', perdida: 'descartada', descartada: 'descartada', excluida: 'no_contactar' };
+const TITULO = { mensaje: 'Mensaje a', propuesta: 'Propuesta para', demo: 'Muestra para' };
+
+class Enlace {
+  constructor({ panel, oficina, copiar }) { Object.assign(this, { panel, copiar, o: oficina, a: oficina.almacen }); this.vistos = new Map(); this.aviso = ''; this.luego = 0;
+    // Los números de esta base llevan su propia marca: dos computadores de la misma empresa nunca se confunden.
+    this.base = this.a.leer('panel:base'); if (!this.base) this.a.guardar('panel:base', this.base = crypto.randomBytes(6).toString('hex'));
+  }
+  num(id) { return `${this.base}-${id}`; }
+  parar() { this.cerrado = true; }
+  async ciclo(latido) {
+    if (latido.ordenes || !this.revisada) this.orden();
+    if (!this.copiar) return;
+    try { await this.traer(); if (!this.cerrado) await this.llevar(); this.aviso = ''; } catch (e) {
+      if (this.cerrado) return; if (e.bloqueada || e.vencida || e.sinRed) throw e; // de eso se ocupa el portero
+      console.error('Panel:', e.message); this.aviso = 'El panel no recibió los últimos cambios.';
+    }
+  }
+
+  // ---------- Órdenes ----------
+  /** Hace una orden del panel igual que si se escribiera en el chat de la Directora. Si se corta, no se repite lo ya hecho. */
+  async orden() {
+    if (this.ordenando || this.cerrado || Date.now() < this.luego) return; this.ordenando = true;
+    try {
+      const { orden } = await this.panel.pedir('tomar'); this.revisada = true; if (!orden || this.cerrado) return;
+      const k = `orden:${orden.id}`; let hecho = this.a.leer(k);
+      if (!hecho) {
+        const r = await this.o.motor.conversar(orden.texto, { alGuardar: (respuesta) => this.a.guardar(k, { respuesta }) }); if (this.cerrado) return;
+        if (r?.esperar) { this.luego = Date.now() + REINTENTO; this.revisada = false; return; }
+        hecho = this.a.leer(k) || { fallo: r?.error || 'No se pudo hacer.' };
+      }
+      await this.panel.pedir('terminar', { id: orden.id, estado: hecho.fallo ? 'fallo' : 'hecha', resultado: corto(hecho.fallo || hecho.respuesta, 2000) });
+      if (!this.cerrado) this.a.hacer('DELETE FROM ajuste WHERE clave=?', k); this.revisada = false;
+    } catch (e) { this.revisada = false; if (!e.sinRed && !this.cerrado) console.error('Orden:', e.message); } finally { this.ordenando = false; }
+  }
+
+  // ---------- Decisiones ----------
+  // Cada pieza lleva un número de versión. Si vuelve a escribirse después de decidida, sube como una pieza nueva que hay que aprobar.
+  meta(id) { return this.a.leer(`panel:${id}`) || { v: 0, hecho: false }; }
+  poner(id, m) { this.a.guardar(`panel:${id}`, m); }
+  externo(id) { const { v } = this.meta(id); return this.num(v ? `${id}.${v}` : id); }
+  mia(externo) { return String(externo).startsWith(`${this.base}-`); }
+  local(externo) { if (!this.mia(externo)) return {}; const [id, v = 0] = String(externo).slice(this.base.length + 1).split('.').map(Number), p = Number.isSafeInteger(id) && this.a.uno('SELECT * FROM pieza WHERE id=?', id), m = p && this.meta(id); return p && m.v === v ? { p, m } : {}; }
+  async traer() {
+    const { a } = this, r = await this.panel.pedir('aprobadas'); if (this.cerrado) return; this.retirar = [];
+    for (const x of r.piezas) {
+      const { p, m } = this.local(x.externo); if (!p || (x.clienteExterno ?? null) !== (p.empresa_id ? this.num(p.empresa_id) : null)) continue;
+      if (p.estado === 'enviada') { await this.panel.pedir('enviada', { externo: x.externo }).catch((e) => { if (e.codigo !== 409) throw e; }); if (this.cerrado) return; }
+      else if (p.estado === 'por_aprobar' && !m.hecho) await this.aplicar(p, m, x);
+      // Se devolvió o se cambió después de aprobar: hay que aprobarla otra vez.
+      else if (['por_aprobar', 'devuelta', 'en_revision'].includes(p.estado)) this.poner(p.id, { v: m.v + 1, hecho: false });
+      if (this.cerrado) return;
+    }
+    for (const externo of r.rechazadas || []) { const { p, m } = this.local(externo); if (p?.estado === 'por_aprobar' && !m.hecho) a.tx(() => { ap.rechazar(a, p.id); this.poner(p.id, { v: m.v, hecho: true }); }); else if (['por_aprobar', 'devuelta', 'en_revision'].includes(p?.estado)) this.poner(p.id, { v: m.v + 1, hecho: false }); }
+    // Lo que ya se decidió aquí deja de esperar en el panel.
+    for (const x of r.esperan || []) {
+      if (!this.mia(x.externo)) continue; const { p, m } = this.local(x.externo); if (p?.estado === 'por_aprobar') continue;
+      if (!p || !['aprobada', 'enviando', 'enviada'].includes(p.estado)) { this.retirar.push(x.externo); continue; }
+      try { await this.panel.pedir('decidir', { id: String(x.id), aprobar: true, asunto: corto(p.asunto, 200), cuerpo: corto(p.cuerpo, MAX_TEXTO), leido: { asunto: x.asunto, cuerpo: x.cuerpo } }); if (this.cerrado) return; this.poner(p.id, { v: m.v, hecho: true }); } catch (e) { if (![400, 409].includes(e.codigo)) throw e; }
+    }
+    this.o.avisar();
+  }
+  /** Cumple una aprobación del panel con las mismas reglas y límites que el botón de la app. */
+  async aplicar(p, m, x) {
+    const { a } = this, e = p.empresa_id && a.empresa(p.empresa_id);
+    if (p.tipo === 'mensaje' && (ap.enviadosHoy(a) >= a.ajustes.limites.contactosPorDia || a.uno("SELECT 1 x FROM pieza WHERE empresa_id=? AND tipo='mensaje' AND dia_salida=?", p.empresa_id, a.dia))) return; // sigue mañana
+    try { a.tx(() => { ap.aprobar(a, p.id, { asunto: p.asunto == null ? undefined : x.asunto, cuerpo: x.cuerpo }, { entregar: () => {} }); this.poner(p.id, { v: m.v, hecho: true }); a.evento('tuyo', `${corto(x.aprobadaPor, 80) || 'Alguien'} lo aprobó desde el panel`, { empresa: p.empresa_id }); }); } catch (err) {
+      if (!(err instanceof ErrorRegla)) throw err;
+      a.tx(() => { this.poner(p.id, { v: m.v + 1, hecho: false }); a.evento('fallo', `No se aplicó una aprobación del panel: ${err.message}`, { empresa: p.empresa_id }); a.decir('directora', `Aprobaron en el panel ${e ? `el texto para ${e.nombre}` : p.asunto}, pero no salió. ${err.message} Revísalo en Por aprobar.`); }); return;
+    }
+    // Un solo intento de envío. Si falla, queda en «Listos para que los envíes».
+    if (e?.canal === 'correo' && ['mensaje', 'propuesta'].includes(p.tipo) && this.o.puedeEnviar()) try { await this.o.enviarAprobada(p.id); } catch (err) { if (!(err instanceof ErrorRegla)) throw err; }
+  }
+
+  // ---------- Avance ----------
+  async llevar() {
+    const { a } = this, nuevos = (tipo, l) => l.filter((x) => { const k = `${tipo}:${x.externo ?? x.clave}`, h = JSON.stringify(x); if (this.vistos.get(k) === h) return false; x._ = [k, h]; return true; });
+    const clientes = nuevos('c', a.todos('SELECT id FROM empresa ORDER BY id').map(({ id }) => this.cliente(a.empresa(id)))), piezas = nuevos('p', a.todos("SELECT * FROM pieza WHERE estado='por_aprobar' ORDER BY id").filter((p) => corto(p.cuerpo, 1) && p.cuerpo.trim().length <= MAX_TEXTO).map((p) => this.pieza(p)));
+    const desde = a.leer('panel:evento') ?? Math.max(0, (a.uno('SELECT MAX(id) n FROM evento').n || 0) - 200), eventos = a.todos("SELECT id,fecha,agente,texto FROM evento WHERE id>? ORDER BY id LIMIT 200", desde);
+    const actividad = eventos.filter((e) => corto(e.texto, 1)).map((e) => ({ externo: this.num(e.id), agente: EQUIPO.find((x) => x.id === e.agente)?.nombre || '', texto: corto(e.texto, 500), fecha: e.fecha }));
+    const agentes = this.agentes(), plan = estadoPlan(a).metas, meta = (i) => [plan[i].llevas, plan[i].meta].map((n) => Math.min(9999, Math.max(0, Math.round(n)))), resumen = { nuevas: meta(0), mensajes: meta(1), reels: meta(2), reuniones: meta(4) };
+    const fijo = JSON.stringify([agentes, resumen]), retiradas = this.retirar || [];
+    if (!clientes.length && !piezas.length && !eventos.length && !retiradas.length && fijo === this.fijo) return;
+    const sin = (l) => l.map(({ _, ...x }) => x);
+    for (let c = 0, p = 0, primero = true; primero || c < clientes.length || p < piezas.length; primero = false) {
+      // Primero las empresas y después sus mensajes.
+      const lc = clientes.slice(c, c + 200), lp = c + lc.length >= clientes.length ? piezas.slice(p, p + 50) : []; c += lc.length; p += lp.length;
+      await this.panel.pedir('sincronizar', { clientes: sin(lc), piezas: sin(lp), ...(primero ? { agentes, actividad, resumen, retiradas } : {}) }); if (this.cerrado) return;
+      for (const x of [...lc, ...lp]) this.vistos.set(...x._);
+      if (primero) { this.fijo = fijo; if (eventos.length) a.guardar('panel:evento', eventos.at(-1).id); }
+    }
+  }
+  cliente(e) {
+    const { a } = this, ciudad = e.datos?.find((d) => d.campo === 'Ciudad')?.valor, cita = a.uno("SELECT titulo,dia,hora FROM cita WHERE empresa_id=? AND estado='pendiente' ORDER BY dia,hora LIMIT 1", e.id), estado = ESTADO[e.estado] || 'por_contactar';
+    return { externo: this.num(e.id), nombre: corto(e.nombre, 200) || 'Sin nombre', ciudad: corto(ciudad, 80) || 'Sin confirmar', sector: corto(e.sector, 120) || 'Sin confirmar', estado: estado === 'contactada' && a.leer(`respondio:${e.id}`) ? 'respondio' : estado, ultimoContacto: a.uno("SELECT MAX(salida_en) f FROM pieza WHERE empresa_id=? AND estado='enviada'", e.id).f || null, sigue: FUERA.includes(e.estado) ? corto(e.motivo, 200) : cita ? corto(`${cita.titulo}, ${cita.dia}${cita.hora ? ` ${cita.hora}` : ''}`, 200) : e.estado === 'por_aprobar' ? 'Aprobar el mensaje' : '' };
+  }
+  pieza(p) {
+    const e = p.empresa_id && this.a.empresa(p.empresa_id), v = p.video && JSON.parse(p.video), fallos = [p.notas, ...ap.fallosDe(this.a, p).map((f) => f.texto)].filter(Boolean).join(' ');
+    const detalle = fallos ? `Revisar: ${fallos}` : v ? `${FORMATOS[v.formato || 'reel']}${v.para ? ` para el ${v.para}${v.hora ? ` a las ${v.hora}` : ''}` : ''}. Aquí ves el texto; el diseño completo está en la app.` : p.tipo === 'mensaje' ? `${{ correo: 'Correo', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', instagram: 'Instagram' }[p.canal] || 'Mensaje'}, ${p.numero ? `seguimiento ${p.numero}` : 'primer contacto'}` : '';
+    return { externo: this.externo(p.id), clienteExterno: e ? this.num(e.id) : null, tipo: ['mensaje', 'propuesta'].includes(p.tipo) ? 'mensaje' : 'contenido', titulo: corto(e ? `${TITULO[p.tipo] || 'Texto para'} ${e.nombre}` : p.asunto, 200) || 'Contenido', detalle: corto(detalle, 200), asunto: corto(p.asunto, 200), cuerpo: corto(p.cuerpo, MAX_TEXTO) };
+  }
+  agentes() {
+    const { a } = this, activos = new Map(a.todos("SELECT agente,titulo FROM tarea WHERE estado='en_curso' ORDER BY id DESC").map((t) => [t.agente, t.titulo])), pausa = !a.leer('encendido') || !!a.leer('espera');
+    return EQUIPO.map((x) => { const t = !pausa && activos.get(x.id); return { clave: x.id, nombre: x.nombre, oficio: x.oficio, estado: pausa ? 'pausa' : t ? 'trabajando' : 'libre', tarea: corto(t || '', 300), avance: null }; });
+  }
+}
+module.exports = { Enlace };

@@ -9,9 +9,10 @@ const entorno = () => Object.fromEntries(Object.entries(process.env).filter(([k]
 const usoMaximo = { five_hour: 0.85, seven_day: 0.9 };
 
 class Claude {
-  constructor(carpeta) { this.carpeta = path.join(carpeta, 'agentes'); this.uso = null; this.plan = null; }
+  constructor(carpeta, { conCuenta = true } = {}) { this.conCuenta = conCuenta; this.carpeta = path.join(carpeta, 'agentes'); this.uso = null; this.plan = null; }
   /** Comprueba la sesión de la persona sin enviar ningún mensaje, así que no gasta plan. */
   async conectar(senal) {
+    this.permitir();
     fs.mkdirSync(this.carpeta, { recursive: true });
     const { query } = await import('@anthropic-ai/claude-agent-sdk'), ac = new AbortController(), parar = () => ac.abort(); let reloj;
     if (senal?.aborted) ac.abort(); senal?.addEventListener('abort', parar);
@@ -22,6 +23,8 @@ class Claude {
       return this.plan;
     } finally { clearTimeout(reloj); senal?.removeEventListener('abort', parar); ac.abort(); }
   }
+  /** La cuenta del dueño del sistema solo trabaja para su propia empresa. */
+  permitir() { if (!this.conCuenta) throw new Pausa('Falta conectar la clave de Claude de tu empresa. Pídele ayuda a quien te dio la app.'); }
   comprobarCuenta(c) {
     if (c.apiKeySource && c.apiKeySource !== 'none') throw new Pausa('Se detectó una clave de pago por uso. Solo se permite tu plan de Claude.');
     if (c.apiProvider !== 'firstParty' || !c.subscriptionType) throw new Pausa('No encuentro tu plan de Claude. Inicia sesión en Claude Code con tu cuenta.');
@@ -30,7 +33,7 @@ class Claude {
   /** Pide una respuesta con forma fija. herramientas: solo [] o ['WebSearch']. */
   async consultar({ sistema, datos, esquema, herramientas = [], vueltas = 4, senal }) {
     if (herramientas.some((h) => h !== 'WebSearch')) throw new Error('Herramienta no permitida para los agentes.');
-    this.revisarUso();
+    this.permitir(); this.revisarUso();
     fs.mkdirSync(this.carpeta, { recursive: true });
     const { query } = await import('@anthropic-ai/claude-agent-sdk');
     const ac = new AbortController(), reloj = setTimeout(() => ac.abort(), LIMITE), parar = () => ac.abort();

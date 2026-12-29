@@ -3,15 +3,17 @@ const { app, BrowserWindow, dialog, safeStorage, session, shell } = require('ele
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const preparar = require('../servidor/preparar');
+const preparar = require('../servidor/preparar'), { Puerta } = require('../servidor/puerta');
+// Dirección del panel web. Vacía: la app funciona sola. En la app instalada solo cuenta la de package.json.
+const PANEL = (!app.isPackaged && process.env.BIVOO_PANEL) || require('../package.json').panel || '';
 
 const DATOS = process.env.BIVOO_DATOS || path.join(os.homedir(), 'Bi-vooManager-datos');
 // La contraseña del correo solo se guarda si la persona lo marca, y cifrada por su cuenta de Windows.
-const CLAVE = path.join(DATOS, 'correo.clave');
-const boveda = {
-  disponible: () => safeStorage.isEncryptionAvailable(), existe: () => fs.existsSync(CLAVE), borrar: () => fs.rmSync(CLAVE, { force: true }),
-  guardar: (c) => fs.writeFileSync(CLAVE, safeStorage.encryptString(c)), leer: () => (fs.existsSync(CLAVE) ? safeStorage.decryptString(fs.readFileSync(CLAVE)) : null),
-};
+const cifrado = (archivo) => ({
+  disponible: () => safeStorage.isEncryptionAvailable(), existe: () => fs.existsSync(archivo), borrar: () => fs.rmSync(archivo, { force: true }),
+  guardar: (c) => fs.writeFileSync(archivo, safeStorage.encryptString(c)), leer: () => (fs.existsSync(archivo) ? safeStorage.decryptString(fs.readFileSync(archivo)) : null),
+});
+const boveda = cifrado(path.join(DATOS, 'correo.clave')), cofre = cifrado(path.join(DATOS, 'panel.clave')); // la sesión del panel, nunca la contraseña
 /** Dónde se guarda el contenido. La app instalada sigue usando la carpeta de siempre si ya había una; si no, usa Documentos. */
 function carpetaContenido() {
   if (process.env.BIVOO_DATOS) return undefined;
@@ -28,8 +30,10 @@ else {
   app.on('second-instance', () => { if (ventana) { if (ventana.isMinimized()) ventana.restore(); ventana.focus(); } });
   app.whenReady().then(async () => {
     try {
-      servidor = preparar(DATOS, { boveda, contenido: carpetaContenido(), abrirCarpeta: (c) => shell.openPath(c) });
-      const url = await servidor.escuchar(), origen = new URL(url).origin;
+      const abrir = (extra) => preparar(DATOS, { boveda, contenido: carpetaContenido(), abrirCarpeta: (c) => shell.openPath(c), ...extra }); let origen;
+      const ir = (u) => { origen = new URL(u).origin; return ventana?.loadURL(u); };
+      servidor = PANEL ? new Puerta({ datos: DATOS, panel: PANEL, cofre, abrir, abrirEnlace: (u) => shell.openExternal(u), alCambiar: (u) => { if (!ventana?.isDestroyed()) ir(u)?.catch(() => {}); } }) : abrir();
+      const url = await servidor.escuchar(); origen = new URL(url).origin;
       // Solo el micrófono, y solo para esta app: se usa al pulsar «Grabar».
       session.defaultSession.setPermissionRequestHandler((_w, permiso, responder, d) => responder(permiso === 'media' && d.mediaTypes?.length === 1 && d.mediaTypes[0] === 'audio' && new URL(d.requestingUrl).origin === origen));
       // Las galerías tienen varias imágenes: van directo a Descargas, sin una ventana por cada una.
@@ -42,7 +46,7 @@ else {
       ventana.removeMenu();
       ventana.webContents.setWindowOpenHandler(({ url: u }) => { if (/^(https?:\/\/|mailto:)/i.test(u)) shell.openExternal(u); return { action: 'deny' }; }); // los enlaces se abren en tu navegador o correo
       ventana.webContents.on('will-navigate', (e, destino) => { if (new URL(destino).origin !== origen) e.preventDefault(); });
-      await ventana.loadURL(url);
+      await ir(servidor.url || url);
     } catch (e) { dialog.showErrorBox('Bi-vooManager no pudo abrir', `${e.message}\n\nTus datos siguen en ${DATOS}`); app.quit(); }
   });
   app.on('window-all-closed', () => app.quit());
