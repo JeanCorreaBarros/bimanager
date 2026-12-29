@@ -66,7 +66,7 @@ function planificar(a, motor, ahora) {
     const c = cuentas(a); a.guardar('plan', { ...(hechos.length ? a.leer('plan') : {}), dia: a.dia, hechos: [...hechos, paso], ...(paso === 'contenido' ? { pedido: { reels: m.contenidosPorDia, extras: m.extrasPorDia } } : {}) });
     if (paso === 'abrir') {
       const suyos = clientes(a).filter((x) => x.sigue).length;
-      a.decir('directora', `Metas de hoy: ${cta(m.empresasPorDia, 'empresa nueva', 'empresas nuevas')}, ${envios(a) ? cta(envios(a), 'mensaje enviado', 'mensajes enviados') : 'sin envíos por ser domingo o festivo'} y, para tus redes, ${deRedes(m) || 'nada nuevo'}.${c.mensajesEsperan ? ` Tienes ${cta(c.mensajesEsperan, 'mensaje', 'mensajes')} por revisar o enviar.` : ''}${suyos ? ` Hoy ${suyos === 1 ? 'toca 1 seguimiento' : `tocan ${suyos} seguimientos`}.` : ''} El horario está en Plan del día.`);
+      a.decir('directora', `Metas de hoy: ${cta(m.empresasPorDia, 'cliente nuevo', 'clientes nuevos')}, ${envios(a) ? cta(envios(a), 'mensaje enviado', 'mensajes enviados') : 'sin envíos por ser domingo o festivo'} y, para tus redes, ${deRedes(m) || 'nada nuevo'}.${c.mensajesEsperan ? ` Tienes ${cta(c.mensajesEsperan, 'mensaje', 'mensajes')} por revisar o enviar.` : ''}${suyos ? ` Hoy ${suyos === 1 ? 'toca 1 seguimiento' : `tocan ${suyos} seguimientos`}.` : ''} El horario está en Plan del día.`);
       a.evento('orden', 'La Directora abre el día con sus metas', { agente: 'directora' });
       if (!a.leer('secundario')) for (const x of equipoDe(a)) if (x.diario && !n(a, "SELECT COUNT(*) n FROM tarea WHERE tipo='encargo' AND agente=? AND estado IN ('pendiente','en_curso')", x.id)) encargarPropio(a, x.id, x.diario, 'directora');
     }
@@ -82,7 +82,7 @@ function planificar(a, motor, ahora) {
     }
     if (paso === 'cierre') {
       const espera = c.mensajesEsperan + c.contenidoEspera;
-      a.decir('directora', `Cierre del día. Empresas nuevas: ${c.empresas} de ${m.empresasPorDia}. Mensajes enviados: ${c.enviados}${envios(a) ? ` de ${envios(a)}` : ''}. Reels publicados: ${c.reels.publicados} de ${m.contenidosPorDia}. Otras piezas: ${c.extras.publicados} de ${m.extrasPorDia}.${espera ? ` ${cta(espera, 'pieza espera', 'piezas esperan')} por ti.` : ''}`);
+      a.decir('directora', `Cierre del día. Clientes nuevos: ${c.empresas} de ${m.empresasPorDia}. Mensajes enviados: ${c.enviados}${envios(a) ? ` de ${envios(a)}` : ''}. Reels publicados: ${c.reels.publicados} de ${m.contenidosPorDia}. Otras piezas: ${c.extras.publicados} de ${m.extrasPorDia}.${espera ? ` ${cta(espera, 'pieza espera', 'piezas esperan')} por ti.` : ''}`);
       a.evento('resumen', 'La Directora cierra el día', { agente: 'directora' });
     }
   });
@@ -120,12 +120,12 @@ function estadoPlan(a) {
   const P = (clave, quien, texto, x) => ({ clave, hora: hora(a, clave), quien, texto, ...x });
   return {
     laborable: laborable(a), clientes: clientes(a), esperanRespuesta: n(a, "SELECT COUNT(*) n FROM empresa e WHERE e.estado IN ('contactada','seguimiento') AND NOT EXISTS (SELECT 1 FROM ajuste WHERE clave='respondio:'||e.id)"),
-    metas: [['Empresas nuevas hoy', c.empresas, m.empresasPorDia], ['Mensajes enviados hoy', c.enviados, envios(a)], ['Reels publicados hoy', c.reels.publicados, m.contenidosPorDia], ['Imágenes, historias y galerías hoy', c.extras.publicados, m.extrasPorDia], ['Reuniones esta semana', c.reuniones, m.reunionesPorSemana], ['Clientes este mes', c.clientes, m.clientesPorMes]].filter((_, i) => puede(a, i === 2 || i === 3 ? 'contenido' : 'clientes')).map(([texto, llevas, meta]) => ({ texto, llevas, meta })),
+    metas: [['Clientes nuevos hoy', c.empresas, m.empresasPorDia], ['Mensajes enviados hoy', c.enviados, envios(a)], ['Reels publicados hoy', c.reels.publicados, m.contenidosPorDia], ['Imágenes, historias y galerías hoy', c.extras.publicados, m.extrasPorDia], ['Reuniones esta semana', c.reuniones, m.reunionesPorSemana], ['Clientes ganados este mes', c.clientes, m.clientesPorMes]].filter((_, i) => puede(a, i === 2 || i === 3 ? 'contenido' : 'clientes')).map(([texto, llevas, meta]) => ({ texto, llevas, meta })),
     agenda: agenda(a, dias[0]), proximas: fechasEntre(a.dia, sumarDias(a.dia, 45)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })),
     pasos: [
       P('abrir', 'Directora', 'Abrir el día y repartir las metas', { listo: hechos.includes('abrir') }),
       deRedes(m) && P('contenido', 'Creador de contenido', `Preparar ${deRedes(m)} para tus redes`, { llevas: c.reels.hechos + c.extras.hechos, meta: m.contenidosPorDia + m.extrasPorDia, listo: hechos.includes('contenido') && !grabando, activo: grabando, siempre: true }),
-      m.empresasPorDia && P('empresas', 'Investigador', `Buscar ${cta(m.empresasPorDia, 'empresa nueva', 'empresas nuevas')}`, { detalle: busca(a, m.empresasPorDia, hechos.includes('empresas') ? Math.max(0, hayEmpresas - c.empresas) : hayEmpresas), llevas: c.empresas, meta: m.empresasPorDia, listo: hechos.includes('empresas') && !buscando, activo: buscando }),
+      m.empresasPorDia && P('empresas', 'Investigador', `Buscar ${cta(m.empresasPorDia, 'cliente nuevo', 'clientes nuevos')}`, { detalle: busca(a, m.empresasPorDia, hechos.includes('empresas') ? Math.max(0, hayEmpresas - c.empresas) : hayEmpresas), llevas: c.empresas, meta: m.empresasPorDia, listo: hechos.includes('empresas') && !buscando, activo: buscando }),
       puede(a, 'clientes') && P('mensajes', 'Analista, Estratega y Redactora', 'Analizar las empresas y escribir mensajes y seguimientos', { llevas: c.escritos, listo: hechos.includes('empresas') && !buscando && !escribiendo, activo: escribiendo }),
       envios(a) > 0 && P('enviar', 'tu', `Revisar y enviar ${cta(envios(a), 'mensaje', 'mensajes')}, primero los seguimientos`, { llevas: c.enviados, meta: envios(a), listo: c.enviados >= envios(a), hay: c.mensajesEsperan }),
       deRedes(m) && P('publicar', 'tu', 'Publicar el contenido de hoy, cada pieza a su hora', { llevas: c.reels.publicados + c.extras.publicados, meta: m.contenidosPorDia + m.extrasPorDia, listo: c.reels.publicados + c.extras.publicados >= m.contenidosPorDia + m.extrasPorDia, hay: c.contenidoEspera, siempre: true }),

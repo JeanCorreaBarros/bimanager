@@ -12,9 +12,9 @@ El equipo trabaja con la app abierta y el computador encendido. Si algo se corta
 6. Si un día quieres más, pulsa **Buscar 10 empresas más** en el Embudo.
 
 ## Plan del día
-La Directora reparte el trabajo según tus metas: empresas nuevas, mensajes, reels y otras piezas por día, reuniones por semana y clientes por mes. Se cambian en esa misma pantalla y no tocan los Ajustes.
+La Directora reparte el trabajo según tus metas: clientes nuevos, mensajes, reels y otras piezas por día, reuniones por semana y clientes ganados por mes. Se cambian en esa misma pantalla y no tocan los Ajustes.
 - Con inicio a las 8:00: a las 8 prepara el contenido y busca empresas, escribe mensajes desde las 9, tú envías desde las 11 y publicas cada pieza a su hora sugerida, y cierra el día a las 17.
-- El contenido sale todos los días: 3 reels y 2 piezas más (imagen, historia o galería). También busca empresas nuevas todos los días; se puede quitar en «Cambiar metas». Domingos y festivos no se envían mensajes: quedan listos para el siguiente día.
+- El contenido sale todos los días: 3 reels y 2 piezas más (imagen, historia o galería). También busca clientes nuevos todos los días; se puede quitar en «Cambiar metas». Domingos y festivos no se envían mensajes: quedan listos para el siguiente día.
 - **Clientes: nuevos y seguimiento** muestra qué hacer con cada empresa: enviar, revisar un seguimiento, contestar, contar cómo fue la reunión o preguntar por la propuesta. Los seguimientos empiezan al enviar el primer mensaje.
 - Cada pieza del día trata un tema distinto, de los servicios que tienes en Ajustes. Al volver sobre un tema cambia el enfoque.
 - Conoce los 19 festivos de Colombia y otras fechas (Madre, Padre, Amor y Amistad, Velitas, Black Friday, Carnaval). Prepara el saludo la víspera y, unos días antes, un reel para prepararse. Lista y temas: `servidor/contenido.js`.

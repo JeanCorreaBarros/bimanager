@@ -7,7 +7,7 @@ import { Formulario, Marca, Refrescar, Tablero } from '../../cliente';
 import { DeAgente, DeOrden, DePieza, E_AGENTE } from '../../detalles';
 import { Cabecera, Cifra, Conexion, E_ORDEN, encendido, hace } from '../../ui';
 export const metadata = { title: 'Inicio' };
-const M = [['nuevas', 'Empresas nuevas'], ['mensajes', 'Mensajes enviados'], ['reels', 'Reels publicados'], ['reuniones', 'Reuniones de la semana']];
+const M = [['nuevas', 'Clientes nuevos'], ['mensajes', 'Mensajes enviados'], ['reels', 'Reels publicados'], ['reuniones', 'Reuniones de la semana']];
 export default async function P({ params }) {
   const yo = await deEmpresa(params), [o, lo, lp] = await Promise.all([oficina(yo), ordenes(yo), piezas(yo)]), manda = puede(yo.rol, 'ordenar'), k = o.equipo, on = encendido(k?.visto), r = o.resumen;
   const pend = lp.filter((p) => p.estado === 'por_aprobar'), vivas = lo.filter((x) => ['en_espera', 'trabajando'].includes(x.estado)), ocupados = o.agentes.filter((a) => a.estado === 'trabajando');

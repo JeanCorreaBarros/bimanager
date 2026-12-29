@@ -145,7 +145,7 @@ const PIEZA = "SELECT p.id,p.tipo,p.titulo,p.detalle,p.asunto,p.cuerpo,p.estado,
 /** Primero todo lo que espera decisión; después, lo último decidido. */
 export async function piezas(yo) { exigir(yo, 'ver'); return q(PIEZA + " WHERE p.empresa_id=$1 ORDER BY (p.estado='por_aprobar') DESC, CASE WHEN p.estado='por_aprobar' THEN p.id END, p.decidida_en DESC LIMIT 200", [yo.empresa_id]); }
 export async function ordenes(yo) { exigir(yo, 'ver'); return q("SELECT o.id,o.texto,o.estado,o.resultado,o.pedida_por,o.creada,o.actualizada,k.nombre equipo FROM orden o LEFT JOIN equipo k ON k.id=o.equipo_id WHERE o.empresa_id=$1 AND o.estado<>'cancelada' ORDER BY o.id DESC LIMIT 200", [yo.empresa_id]); }
-/** Junta el avance de los computadores que trabajan. Las empresas nuevas suman sus metas; lo demás es una sola meta para todos. */
+/** Junta el avance de los computadores que trabajan. Los clientes nuevos suman sus metas; lo demás es una sola meta para todos. */
 function sumar(l) {
   if (!l.length) return null; const hoy = l.filter((r, i) => !i || Date.now() - new Date(r.actualizado) < 12 * 3600e3), datos = {};
   for (const { datos: d } of hoy) for (const [k, [llevas, meta]] of Object.entries(d)) { const [a, b] = datos[k] || [0, 0]; datos[k] = [a + llevas, k === 'nuevas' ? b + meta : Math.max(b, meta)]; }
