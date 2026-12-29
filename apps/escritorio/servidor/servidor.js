@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { equipoDe } = require('./agentes'), { encargarPropio } = require('./herramientas');
-const { ErrorRegla } = require('./reglas');
+const { ErrorRegla } = require('./reglas'), { exigir } = require('./opciones');
 const { Almacen, sumarDias } = require('./almacen');
 const { Motor } = require('./motor');
 const { MotorReal } = require('./motor-real');
@@ -17,6 +17,7 @@ const { fechasEntre } = require('./contenido');
 const ap = require('./aprobacion');
 const videos = require('./videos');
 const { Navegador, WHATSAPP } = require('./navegar'), { asistido } = require('./enlaces'), { revisarBase } = require('./carpetas'), { quien } = require('./cerebro');
+const { anotarConsumo, resumenConsumo } = require('./consumo');
 const { narrar, miVoz, MAX_GRABACION } = require('./voz');
 
 const PUBLICO = path.join(__dirname, '..', 'publico');
@@ -33,6 +34,7 @@ function estado(a, motor, claude, correo, contenido, sesion, nav, base) {
     navegador: nav ? { ...nav.estado(), carpeta: base?.() || null, agentes: equipoDe(a).map((x) => ({ id: x.id, nombre: x.nombre, encargos: !!x.encargos, whatsapp: x.whatsapp, carpeta: x.carpeta, enlaces: x.enlaces.map((e) => ({ ...e, asistido: asistido(e.url) })), funciones: x.funciones.map((f) => ({ id: f.id, nombre: f.nombre, para: f.para })) })) } : null,
     sesion: sesion?.ver() || null, logo: a.leer('logo') ? `/logo-empresa.png?v=${a.leer('diseno')}` : !sesion || sesion.propia?.() ? '/logo.png' : null, fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null }, miVoz: miVoz.existe(), espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
     listas: a.todos("SELECT p.*, e.nombre empresa, e.contacto, e.canal FROM pieza p JOIN empresa e ON e.id=p.empresa_id WHERE p.estado IN ('aprobada','enviando') AND p.tipo IN ('mensaje','propuesta') ORDER BY p.id"), encendido: !!a.leer('encendido'), videos: contenido ? videos.lista(a, contenido) : [], carpetaContenido: contenido, dia: a.dia, carpeta: a.carpeta, ajustes: a.ajustes, enviadosHoy: ap.enviadosHoy(a), equipo: equipoDe(a), agentes: a.leer('agentes') || [], oficina: a.leer('oficina') || null, tareas, piezas,
+    consumo: resumenConsumo(a),
     hechas: Object.fromEntries(a.todos("SELECT agente, COUNT(*) n FROM tarea WHERE estado='hecha' GROUP BY agente").map((x) => [x.agente, x.n])),
     empresas: a.todos('SELECT id,nombre,sector,web,estado,puntuacion,canal,motivo FROM empresa ORDER BY id'),
     eventos: a.todos('SELECT * FROM (SELECT * FROM evento ORDER BY id DESC LIMIT 80) ORDER BY id'), chat: a.todos('SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 80) ORDER BY id'),
@@ -51,6 +53,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
   const oyentes = new Set(); let aviso = null, puerto = 0, relojCorreo = null, cerrado = false;
   const avisar = () => { if (cerrado) return; aviso ??= setTimeout(() => { aviso = null; const m = `data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion, nav, base))}\n\n`; for (const r of oyentes) r.write(m); }, 60); };
   const claude = almacenes.real?.carpeta ? new Claude(almacenes.real.carpeta, { conCuenta }) : null;
+  if (claude) claude.alGastar = (de, u) => { if (!cerrado) anotarConsumo(almacenes.real, de, u); };
   const correo = almacenes.real?.carpeta ? new Correo(almacenes.real.carpeta, { boveda, red: redCorreo }) : null;
   // Un envío cortado a mitad no se repite: queda en duda para que decida la persona.
   almacenes.real?.hacer("UPDATE pieza SET notas='dudoso' WHERE estado='enviando'");
@@ -63,7 +66,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
   // El navegador y la carpeta se manejan con los permisos del panel: sin panel no existen.
   const nav = navegador && sesion && a.nombre === 'real' ? new Navegador({ driver: navegador, avisar }) : null, base = carpetaAgentes && (() => a.leer('carpetaAgentes') || carpetaAgentes);
   if (motores.real?.cerebro) { motores.real.cerebro.nav = nav; motores.real.cerebro.carpeta = base; }
-  const conNav = () => { if (!nav) throw new ErrorRegla('El navegador de los agentes necesita la app conectada al panel.'); return nav; }, deEquipo = (x) => { const e = equipoDe(a).find((y) => y.id === x); if (!e) throw new ErrorRegla('Ese agente no existe.'); return e; }, dirige = () => { if (sesion.ver().rol !== 'dueno') throw new ErrorRegla('Solo quien dirige la empresa puede enseñar funciones.', 403); if (a.leer('panel:plan')?.ensenar === false) throw new ErrorRegla('Enseñar funciones no está en el plan de tu empresa.', 403); };
+  const conNav = () => { if (!nav) throw new ErrorRegla('El navegador de los agentes necesita la app conectada al panel.'); return nav; }, deEquipo = (x) => { const e = equipoDe(a).find((y) => y.id === x); if (!e) throw new ErrorRegla('Ese agente no existe.'); return e; }, dirige = () => { if (sesion.ver().rol !== 'dueno') throw new ErrorRegla('Solo quien dirige la empresa puede enseñar funciones.', 403); if (a.leer('panel:plan')?.ensenar === false) throw new ErrorRegla('Enseñar funciones está apagado en tu empresa o no está en tu plan.', 403); };
   const soloReal = () => { if (a.nombre !== 'real') throw new ErrorRegla('Solo está en modo real.'); };
   const id = (v) => { const n = Number(v); if (!Number.isSafeInteger(n)) throw new ErrorRegla('Dato no válido.', 400); return n; };
 
@@ -76,7 +79,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
     'POST /api/navegador/ensenar': (b) => { conNav(); dirige(); const x = deEquipo(b.agente); if (!x.enlaces.some((e) => e.url === b.url)) throw new ErrorRegla('Primero dale ese enlace al agente desde el panel.'); return nav.ensenar({ ...b, agente: x.id }); },
     'POST /api/navegador/terminar': () => conNav().terminarGrabacion(), 'POST /api/navegador/olvidar': () => conNav().olvidarGrabacion(),
     'POST /api/navegador/aprender': async (b) => { conNav(); dirige(); const g = nav.grabando; if (!g?.lista) throw new ErrorRegla('Termina primero la grabación.'); const s = (v, n) => String(v || '').trim().slice(0, n), pasos = (Array.isArray(b.pasos) ? b.pasos : []).map((p) => g.pasos[p.i] && { ...g.pasos[p.i], ejemplo: p.sinEjemplo ? '' : g.pasos[p.i].ejemplo, nota: s(p.nota, 200) }).filter(Boolean); if (!pasos.length) throw new ErrorRegla('Deja al menos un paso.'); await sesion.aprender({ clave: g.agente, nombre: s(b.nombre, 80) || g.nombre, para: s(b.para, 300), pasos }); a.evento('tuyo', `Enseñaste a ${deEquipo(g.agente).nombre}: ${s(b.nombre, 80) || g.nombre}`); nav.olvidarGrabacion(); },
-    'POST /api/navegador/whatsapp': async (b) => { conNav(); const yo = deEquipo(b.agente); if (!yo.whatsapp) throw new ErrorRegla(`${yo.nombre} no tiene permiso para ver tu WhatsApp. Dáselo desde el panel.`, 403); const extra = [yo.instrucciones, ...yo.funciones.map((f) => `${f.nombre}: ${f.pasos.map((p) => p.nota).filter(Boolean).join('. ')}`)].filter(Boolean).join('\n'); return { borrador: await nav.responderChat({ yo, empresa: quien(a), servicios: a.ajustes.servicios, nota: b.nota, pensar: (o) => motor.cerebro.c.consultar({ ...o, datos: { ...o.datos, indicacionesDeLaEmpresa: extra } }) }) }; },
+    'POST /api/navegador/whatsapp': async (b) => { conNav(); const yo = deEquipo(b.agente); if (!yo.whatsapp) throw new ErrorRegla(`${yo.nombre} no tiene permiso para ver tu WhatsApp. Dáselo desde el panel.`, 403); const extra = [yo.instrucciones, ...yo.funciones.map((f) => `${f.nombre}: ${f.pasos.map((p) => p.nota).filter(Boolean).join('. ')}`)].filter(Boolean).join('\n'); return { borrador: await nav.responderChat({ yo, empresa: quien(a), servicios: a.ajustes.servicios, nota: b.nota, pensar: (o) => motor.cerebro.c.consultar({ ...o, de: { agente: yo.id, titulo: 'Respuesta de WhatsApp' }, datos: { ...o.datos, indicacionesDeLaEmpresa: extra } }) }) }; },
     'POST /api/navegador/encargar': (b) => { conNav(); const x = encargarPropio(a, deEquipo(b.agente).id, b.texto); if (!x) throw new ErrorRegla('Escribe qué debe hacer.'); },
     'POST /api/navegador/carpeta': async () => { if (!elegirCarpeta || !base) throw new ErrorRegla('Aquí no se puede elegir.'); const c = await elegirCarpeta(base()); if (!c) return; a.guardar('carpetaAgentes', revisarBase(c)); a.evento('tuyo', 'Cambiaste la carpeta de los agentes'); },
     'POST /api/navegador/ver-carpeta': async () => { if (!abrirCarpeta || !base) throw new ErrorRegla('Aquí no se puede abrir.'); fs.mkdirSync(base(), { recursive: true }); await abrirCarpeta(base()); },
@@ -84,12 +87,12 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
     'POST /api/chat': (b) => { if (a.nombre === 'demo') demo.conversar(a, motor, b.texto); else motor.conversar(b.texto); },
     'POST /api/voz': (b) => narrar(b),
     'POST /api/mi-voz/borrar': () => { soloReal(); miVoz.borrar(); a.evento('tuyo', 'Borraste la grabación de tu voz'); },
-    'POST /api/contenido/crear': (b) => { soloReal(); ap.crearContenido(a, motor, b); },
+    'POST /api/contenido/crear': (b) => { soloReal(); exigir(a, 'contenido'); ap.crearContenido(a, motor, b); },
     'POST /api/contenido/rehacer': (b) => { soloReal(); ap.rehacerVideo(a, id(b.id), b.musica, b.otro === true); },
     'POST /api/contenido/diseno': (b) => { soloReal(); return { video: ap.probarDiseno(a, id(b.id), b.video) }; },
     'POST /api/contenido/publicado': (b) => { soloReal(); ap.videoPublicado(a, id(b.id)); },
     'POST /api/contenido/abrir': async () => { soloReal(); if (!abrirCarpeta) throw new ErrorRegla(`Tus videos están en ${contenido}`); fs.mkdirSync(contenido, { recursive: true }); await abrirCarpeta(contenido); },
-    'POST /api/ampliar': () => ap.ampliar(a, motor),
+    'POST /api/ampliar': () => { exigir(a, 'clientes'); return ap.ampliar(a, motor); },
     'POST /api/pieza/enviada': (b) => { soloReal(); ap.marcarEnviada(a, id(b.id)); },
     'POST /api/correo/conectar': async (b) => { await conCorreo().conectar(b); leerCorreo(); },
     'POST /api/correo/desconectar': () => conCorreo().desconectar(),

@@ -2,8 +2,8 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Bot, Building2, ChartNoAxesColumn, ChevronLeft, CircleCheck, Download, House, Layers, ImageIcon, ListTodo, LogOut, Monitor, Plus, Search, Users } from 'lucide-react';
-const ICONOS = { inicio: House, agentes: Bot, aprobar: CircleCheck, ordenes: ListTodo, clientes: Building2, resultados: ChartNoAxesColumn, usuarios: Users, equipos: Monitor, marca: ImageIcon, descargar: Download, nueva: Plus, planes: Layers };
+import { Bell, BookOpen, Bot, Building2, ChartNoAxesColumn, ChevronLeft, CircleCheck, Download, Gauge, House, Layers, ImageIcon, ListTodo, LogOut, MessageCircle, Monitor, Plus, Search, SlidersHorizontal, Users } from 'lucide-react';
+const ICONOS = { inicio: House, agentes: Bot, aprobar: CircleCheck, ordenes: ListTodo, clientes: Building2, resultados: ChartNoAxesColumn, usuarios: Users, equipos: Monitor, marca: ImageIcon, opciones: SlidersHorizontal, ayuda: BookOpen, consumo: Gauge, chats: MessageCircle, descargar: Download, nueva: Plus, planes: Layers };
 const TONOS = { ok: 'bg-[#cff3dc] text-[#0b5328]', mal: 'bg-[#ffd3c9] text-[#7c1d05]', aviso: 'bg-[#ffe7ad] text-[#5c3d00]', neutro: 'bg-lila2 text-noche' };
 export const Marca = ({ tono = 'neutro', children }) => <span className={`inline-block rounded-full px-3 py-1 text-sm font-bold whitespace-nowrap ${TONOS[tono]}`}>{children}</span>;
 export const Iniciales = ({ de, grande }) => <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[#d0bcff] font-bold text-noche ${grande ? 'size-14 text-lg' : 'size-10 text-sm'}`}>{String(de).split(/\s+/).filter((p) => /^[\p{L}\d]/u.test(p) && !/^(a|al|de|del|la|el)$/i.test(p)).slice(0, 2).map((p) => p[0].toUpperCase()).join('')}</span>;
@@ -49,10 +49,10 @@ export function Tablero({ titulo, pestanas, filas, detalles, filtros = [], busca
 }
 
 /** Formulario con aviso de error o de éxito. La acción siempre corre en el servidor. */
-export function Formulario({ accion, boton, clase = 'boton', className = 'flex flex-col gap-4', children, esperando = 'Un momento…', alListo, junto }) {
+export function Formulario({ accion, boton, clase = 'boton', className = 'flex flex-col gap-4', children, esperando = 'Un momento…', alListo, junto, conserva }) {
   const [r, enviar, ocupado] = useActionState(accion, null), form = useRef(null), listo = useRef(alListo); listo.current = alListo;
   // Si hay un error se conserva lo escrito; el formulario se limpia solo cuando sale bien.
-  useEffect(() => { if (r && !r.error) { form.current?.reset(); listo.current?.(r); } }, [r]);
+  useEffect(() => { if (r && !r.error) { if (!conserva) form.current?.reset(); listo.current?.(r); } }, [r]);
   const alEnviar = (e) => { e.preventDefault(); if (ocupado) return; const d = new FormData(e.currentTarget); startTransition(() => enviar(d)); };
   return <form ref={form} action={enviar} onSubmit={alEnviar} className={className}>{children}
     <div className="flex flex-wrap gap-2.5"><button className={clase} disabled={ocupado}>{ocupado ? esperando : boton}</button>{junto}</div>

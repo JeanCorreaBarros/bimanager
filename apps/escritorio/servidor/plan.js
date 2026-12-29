@@ -3,11 +3,11 @@
 const { sumarDias } = require('./almacen');
 const { FORMATOS, encargarPlan, planDelDia, memoriaEditorial, fechasEntre, titulo } = require('./contenido');
 
-const { reparto } = require('./comun'), { equipoDe } = require('./agentes'), { encargarPropio } = require('./herramientas');
+const { puede } = require('./opciones'), { reparto } = require('./comun'), { equipoDe } = require('./agentes'), { encargarPropio } = require('./herramientas');
 
 const HORAS = { abrir: 0, empresas: 0, mensajes: 1, contenido: 0, enviar: 3, publicar: 3, cierre: 9 }; // horas después del inicio
 /** Con varios computadores en la empresa, solo el principal prepara el contenido y las tareas diarias. Así no salen repetidas. */
-const metas = (a) => (a.leer('secundario') ? { ...a.ajustes.metas, contenidosPorDia: 0, extrasPorDia: 0 } : a.ajustes.metas);
+const metas = (a) => ({ ...a.ajustes.metas, ...(a.leer('secundario') || !puede(a, 'contenido') ? { contenidosPorDia: 0, extrasPorDia: 0 } : {}), ...(puede(a, 'clientes') ? {} : { empresasPorDia: 0, mensajesPorDia: 0, reunionesPorSemana: 0, clientesPorMes: 0 }) });
 const cta = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const desde = (dia) => new Date(`${dia}T00:00:00`).toISOString();
 const hora = (a, k) => `${String(metas(a).inicio + HORAS[k]).padStart(2, '0')}:00`;
@@ -120,13 +120,13 @@ function estadoPlan(a) {
   const P = (clave, quien, texto, x) => ({ clave, hora: hora(a, clave), quien, texto, ...x });
   return {
     laborable: laborable(a), clientes: clientes(a), esperanRespuesta: n(a, "SELECT COUNT(*) n FROM empresa e WHERE e.estado IN ('contactada','seguimiento') AND NOT EXISTS (SELECT 1 FROM ajuste WHERE clave='respondio:'||e.id)"),
-    metas: [['Empresas nuevas hoy', c.empresas, m.empresasPorDia], ['Mensajes enviados hoy', c.enviados, envios(a)], ['Reels publicados hoy', c.reels.publicados, m.contenidosPorDia], ['Imágenes, historias y galerías hoy', c.extras.publicados, m.extrasPorDia], ['Reuniones esta semana', c.reuniones, m.reunionesPorSemana], ['Clientes este mes', c.clientes, m.clientesPorMes]].map(([texto, llevas, meta]) => ({ texto, llevas, meta })),
+    metas: [['Empresas nuevas hoy', c.empresas, m.empresasPorDia], ['Mensajes enviados hoy', c.enviados, envios(a)], ['Reels publicados hoy', c.reels.publicados, m.contenidosPorDia], ['Imágenes, historias y galerías hoy', c.extras.publicados, m.extrasPorDia], ['Reuniones esta semana', c.reuniones, m.reunionesPorSemana], ['Clientes este mes', c.clientes, m.clientesPorMes]].filter((_, i) => puede(a, i === 2 || i === 3 ? 'contenido' : 'clientes')).map(([texto, llevas, meta]) => ({ texto, llevas, meta })),
     agenda: agenda(a, dias[0]), proximas: fechasEntre(a.dia, sumarDias(a.dia, 45)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })),
     pasos: [
       P('abrir', 'Directora', 'Abrir el día y repartir las metas', { listo: hechos.includes('abrir') }),
       deRedes(m) && P('contenido', 'Creador de contenido', `Preparar ${deRedes(m)} para tus redes`, { llevas: c.reels.hechos + c.extras.hechos, meta: m.contenidosPorDia + m.extrasPorDia, listo: hechos.includes('contenido') && !grabando, activo: grabando, siempre: true }),
       m.empresasPorDia && P('empresas', 'Investigador', `Buscar ${cta(m.empresasPorDia, 'empresa nueva', 'empresas nuevas')}`, { detalle: busca(a, m.empresasPorDia, hechos.includes('empresas') ? Math.max(0, hayEmpresas - c.empresas) : hayEmpresas), llevas: c.empresas, meta: m.empresasPorDia, listo: hechos.includes('empresas') && !buscando, activo: buscando }),
-      P('mensajes', 'Analista, Estratega y Redactora', 'Analizar las empresas y escribir mensajes y seguimientos', { llevas: c.escritos, listo: hechos.includes('empresas') && !buscando && !escribiendo, activo: escribiendo }),
+      puede(a, 'clientes') && P('mensajes', 'Analista, Estratega y Redactora', 'Analizar las empresas y escribir mensajes y seguimientos', { llevas: c.escritos, listo: hechos.includes('empresas') && !buscando && !escribiendo, activo: escribiendo }),
       envios(a) > 0 && P('enviar', 'tu', `Revisar y enviar ${cta(envios(a), 'mensaje', 'mensajes')}, primero los seguimientos`, { llevas: c.enviados, meta: envios(a), listo: c.enviados >= envios(a), hay: c.mensajesEsperan }),
       deRedes(m) && P('publicar', 'tu', 'Publicar el contenido de hoy, cada pieza a su hora', { llevas: c.reels.publicados + c.extras.publicados, meta: m.contenidosPorDia + m.extrasPorDia, listo: c.reels.publicados + c.extras.publicados >= m.contenidosPorDia + m.extrasPorDia, hay: c.contenidoEspera, siempre: true }),
       P('cierre', 'Directora', 'Comparar el día con las metas', { listo: hechos.includes('cierre') }),

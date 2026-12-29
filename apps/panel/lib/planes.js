@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { q, tx } from './db.js';
 import { Aviso, limpiarCodigo } from './seguridad.js';
-import { ajustarEquipos, anotar, soloMaestro } from './negocio.js';
+import { ajustarEquipos, anotar, exigir, soloMaestro } from './negocio.js';
 import { OPCIONES } from './opciones.js';
 const entero = (min, max) => z.coerce.number().int().min(min).max(max);
 const PLAN = z.object({ nombre: z.string().trim().min(2).max(40), descripcion: z.string().trim().max(160).default(''), equipos: entero(1, 50), usuarios: entero(1, 500), agentes: entero(0, 12), permisos: z.object(Object.fromEntries(OPCIONES.map(([k]) => [k, z.boolean().default(false)]))) });
@@ -10,11 +10,17 @@ const MAL = { nombre: 'El nombre va de 2 a 40 letras.', descripcion: 'La descrip
 /** La empresa dueña del sistema no tiene límites de plan. */
 const TODO = { id: null, nombre: 'Sin límites', equipos: 50, usuarios: 500, agentes: 12, permisos: Object.fromEntries(OPCIONES.map(([k]) => [k, true])) };
 export async function planDe(empresa, x = q) {
-  const [e] = await x('SELECT e.propia,p.id,p.nombre,p.equipos,p.usuarios,p.agentes,p.permisos FROM empresa e LEFT JOIN plan p ON p.id=e.plan_id WHERE e.id=$1', [empresa]);
-  if (e?.propia) return TODO; if (!e?.id) throw new Aviso('Tu empresa no tiene un plan. Habla con quien administra Bi-vooManager.', 403); const { propia, ...p } = e; return p;
+  const [e] = await x('SELECT e.propia,e.extras,e.opciones,p.id,p.nombre,p.equipos,p.usuarios,p.agentes,p.permisos FROM empresa e LEFT JOIN plan p ON p.id=e.plan_id WHERE e.id=$1', [empresa]);
+  if (e?.propia) return { ...TODO, opciones: e.opciones }; if (!e?.id) throw new Aviso('Tu empresa no tiene un plan. Habla con quien administra Bi-vooManager.', 403); const { propia, extras, ...p } = e; return { ...p, permisos: { ...p.permisos, ...extras } };
 }
+/** Tres niveles: el plan y el maestro permiten (incluye); la empresa apaga (usa) u oculta en una app (seVe). */
 export const incluye = (plan, k) => plan.permisos[k] === true;
-export const exigirPlan = (plan, k) => { if (!incluye(plan, k)) throw new Aviso(`Tu plan ${plan.nombre} no incluye: ${OPCIONES.find(([c]) => c === k)[1].toLowerCase()}.`, 403); };
+export const usa = (plan, k) => incluye(plan, k) && plan.opciones?.[k]?.activa !== false;
+export const seVe = (plan, k, app) => usa(plan, k) && plan.opciones?.[k]?.[app] !== false;
+const estadoOpcion = (plan, k) => (!incluye(plan, k) ? 'no' : usa(plan, k) ? 'si' : 'apagada');
+/** El plan como lo reciben la app y la guía. */
+export const resumenPlan = (plan, app, trabajan = 0) => ({ nombre: plan.nombre, equipos: plan.equipos, usuarios: plan.usuarios, agentes: plan.agentes, trabajan, ensenar: usa(plan, 'ensenar'), opciones: Object.fromEntries(OPCIONES.map(([k]) => [k, estadoOpcion(plan, k)])), ocultas: OPCIONES.filter(([k, , , x]) => x.ver?.includes(app) && plan.opciones?.[k]?.[app] === false).map(([k]) => k) });
+export const exigirPlan = (plan, k) => { if (!incluye(plan, k)) throw new Aviso(`Tu plan ${plan.nombre} no incluye: ${OPCIONES.find(([c]) => c === k)[1].toLowerCase()}.`, 403); if (!usa(plan, k)) throw new Aviso(`Tu empresa apagó: ${OPCIONES.find(([c]) => c === k)[1].toLowerCase()}. Se enciende en Opciones de las apps.`, 403); };
 
 export async function planes(yo) { soloMaestro(yo); return q('SELECT p.*,(SELECT count(*)::int FROM empresa e WHERE e.plan_id=p.id) empresas FROM plan p ORDER BY p.orden,p.nombre'); }
 /** Al cambiar un plan, las apps de esas empresas reciben el cambio y sobran o faltan computadores en el acto. */
@@ -41,5 +47,22 @@ export async function ponerPlan(yo, codigo, id) {
     const [e] = await x('SELECT id,propia FROM empresa WHERE codigo=$1 FOR UPDATE', [limpiarCodigo(codigo)]), [p] = await x('SELECT id,nombre FROM plan WHERE id::text=$1', [String(id)]);
     if (!e) throw new Aviso('Esa empresa no existe.', 404); if (e.propia) throw new Aviso('Tu propia empresa no tiene límites de plan.'); if (!p) throw new Aviso('Elige un plan.');
     await x('UPDATE empresa SET plan_id=$2 WHERE id=$1', [e.id, p.id]); await aplicar(x, e.id); await anotar(x, e.id, yo.nombre, `Cambió el plan a ${p.nombre}`);
+  });
+}
+/** El maestro regala o bloquea opciones a una sola empresa: { clave: 'si' | 'no' }. Lo que falte sigue el plan. */
+export async function guardarExtras(yo, codigo, datos) {
+  soloMaestro(yo); const extras = Object.fromEntries(OPCIONES.filter(([k]) => ['si', 'no'].includes(datos[k])).map(([k]) => [k, datos[k] === 'si']));
+  return tx(async (x) => {
+    const [e] = await x('SELECT id,propia FROM empresa WHERE codigo=$1 FOR UPDATE', [limpiarCodigo(codigo)]); if (!e) throw new Aviso('Esa empresa no existe.', 404); if (e.propia) throw new Aviso('Tu propia empresa no tiene límites de plan.');
+    await x('UPDATE empresa SET extras=$2::jsonb WHERE id=$1', [e.id, JSON.stringify(extras)]); await aplicar(x, e.id); await anotar(x, e.id, yo.nombre, 'Cambió las opciones permitidas');
+  });
+}
+/** La empresa apaga u oculta. Lo que su plan no trae no se puede tocar y se conserva como estaba. datos: { clave: { activa, escritorio, movil } } */
+export async function guardarOpciones(yo, datos) {
+  exigir(yo, 'administrar');
+  return tx(async (x) => {
+    await x('SELECT id FROM empresa WHERE id=$1 FOR UPDATE', [yo.empresa_id]); const plan = await planDe(yo.empresa_id, x), r = { ...plan.opciones };
+    for (const [k, , , m] of OPCIONES) if (incluye(plan, k) && datos[k]) { const o = {}; if (m.apagar && datos[k].activa === false) o.activa = false; for (const app of m.ver || []) if (datos[k][app] === false) o[app] = false; if (Object.keys(o).length) r[k] = o; else delete r[k]; }
+    await x('UPDATE empresa SET opciones=$2::jsonb WHERE id=$1', [yo.empresa_id, JSON.stringify(r)]); await x('UPDATE diseno SET version=version+1 WHERE empresa_id=$1', [yo.empresa_id]); await anotar(x, yo.empresa_id, yo.nombre, 'Cambió las opciones de las apps');
   });
 }

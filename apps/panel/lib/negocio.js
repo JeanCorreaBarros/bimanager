@@ -2,7 +2,8 @@
 import { q, uno, tx } from './db.js';
 import { Aviso, cifrarClave, comprobarClave, correoValido, crearCodigo, huella, limpiarCodigo, limpiarCorreo, llave, revisarClave, texto } from './seguridad.js';
 import { ROLES, puede } from './permisos.js';
-import { exigirPlan, incluye, planDe } from './planes.js';
+import { exigirPlan, resumenPlan, planDe } from './planes.js';
+import { guardarConsumo } from './consumo.js';
 
 const DIAS_WEB = 14, DIAS_APP = 90, DIAS_INVITACION = 7;
 export const horasSinInternet = () => Math.min(168, Math.max(1, Number(process.env.HORAS_SIN_INTERNET) || 24));
@@ -92,7 +93,7 @@ async function codigoLibre(x, nombre) { for (let i = 0; i < 20; i++) { const c =
 /** El maestro ve el estado de cada empresa, no sus clientes ni sus mensajes. */
 export async function empresas(yo) {
   soloMaestro(yo);
-  return q(`SELECT e.id,e.codigo,e.nombre,e.ciudad,e.claude,e.propia,e.activa,e.desactivada_en,e.plan_id,p.nombre plan,p.equipos plan_equipos,
+  return q(`SELECT e.id,e.codigo,e.nombre,e.ciudad,e.claude,e.propia,e.activa,e.desactivada_en,e.plan_id,e.extras,e.opciones,p.permisos,p.nombre plan,p.equipos plan_equipos,
     (SELECT count(*)::int FROM equipo k WHERE k.empresa_id=e.id AND k.trabaja) trabajan,
     (SELECT count(*)::int FROM usuario u WHERE u.empresa_id=e.id) usuarios,
     (SELECT count(*)::int FROM equipo k WHERE k.empresa_id=e.id) equipos,
@@ -293,7 +294,7 @@ export async function latido(s, estado) {
   await q("UPDATE sesion SET visto=now(),vence=now()+$2*interval '1 day' WHERE equipo_id=$1", [s.equipo_id, DIAS_APP]); await q('UPDATE usuario SET visto=now() WHERE id=$1', [s.id]);
   const o = s.trabaja ? await uno("SELECT count(*)::int n FROM orden WHERE empresa_id=$1 AND estado='en_espera'", [s.empresa_id]) : { n: 0 };
   const plan = await planDe(s.empresa_id), l = await trabajando(q, s.empresa_id);
-  return { activa: true, varios: l.length > 1, principal: l[0]?.id === s.equipo_id, plan: { nombre: plan.nombre, ensenar: incluye(plan, 'ensenar') }, trabaja: s.trabaja, rol: s.rol, claude: s.claude, ordenes: o.n, diseno: (await uno('SELECT version FROM diseno WHERE empresa_id=$1', [s.empresa_id]))?.version || 0, personas: await personas(s), validoHasta: plazo() };
+  return { activa: true, varios: l.length > 1, principal: l[0]?.id === s.equipo_id, plan: resumenPlan(plan, s.tipo, l.length), trabaja: s.trabaja, rol: s.rol, claude: s.claude, ordenes: o.n, diseno: (await uno('SELECT version FROM diseno WHERE empresa_id=$1', [s.empresa_id]))?.version || 0, personas: await personas(s), validoHasta: plazo() };
 }
 /** Entrega la orden en curso de este computador (si se cortó) o la siguiente de la fila. Nunca la misma a dos. */
 export const tomarOrden = (s) => tx(async (x) => {
@@ -318,6 +319,7 @@ export const sincronizar = (s, d) => tx(async (x) => {
   // Quien ya no está en el equipo sale de la lista en vivo.
   if (d.agentes.length) await x('DELETE FROM agente WHERE equipo_id=$1 AND NOT (clave=ANY($2))', [s.equipo_id, d.agentes.map((g) => g.clave)]);
   if (d.actividad.length) await x("DELETE FROM actividad WHERE empresa_id=$1 AND fecha<now()-interval '90 days'", [s.empresa_id]);
+  if (d.consumo) await guardarConsumo(x, s.empresa_id, d.consumo);
   if (d.resumen) await x('INSERT INTO resumen(empresa_id,datos,equipo_id) VALUES($1,$2::jsonb,$3) ON CONFLICT(equipo_id) DO UPDATE SET datos=excluded.datos,actualizado=now()', [s.empresa_id, JSON.stringify(d.resumen), s.equipo_id]);
 });
 /** Reparte los contactos entre los computadores: el primero que encuentra una empresa se queda con ella. La baja vale para todos y no se quita. */

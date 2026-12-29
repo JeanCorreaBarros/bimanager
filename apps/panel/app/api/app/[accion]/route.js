@@ -2,9 +2,11 @@
 import { z } from 'zod';
 import * as n from '../../../../lib/negocio.js';
 import { disenoApp, guardarFuncion, informes } from '../../../../lib/diseno.js';
+import { planDe, seVe } from '../../../../lib/planes.js';
 import { Aviso, huella } from '../../../../lib/seguridad.js';
 import { ipDe } from '../../../../lib/sesion.js';
 const t = (max, min = 0) => z.string().trim().min(min).max(max), senal = z.enum(['conectado', 'falta', 'error']).optional(), meta = z.tuple([z.number().int().min(0).max(9999), z.number().int().min(0).max(9999)]).optional();
+const gasto = { entrada: z.number().int().min(0).max(1e12), salida: z.number().int().min(0).max(1e12), memoria: z.number().int().min(0).max(1e12), llamadas: z.number().int().min(0).max(1e6) };
 const externo = t(80, 1), base = z.string().regex(/^[0-9a-f]{12}$/), marca = z.string().regex(/^[0-9a-f]{64}$/);
 const FORMAS = {
   entrar: z.object({ codigo: t(20, 1), correo: t(200, 1), clave: z.string().min(1).max(200), marca: t(200, 16), equipo: t(80, 1), tipo: z.enum(['escritorio', 'movil']).default('escritorio') }),
@@ -25,6 +27,7 @@ const FORMAS = {
     agentes: z.array(z.object({ clave: t(40, 1), nombre: t(80, 1), oficio: t(200).default(''), estado: z.enum(['trabajando', 'libre', 'pausa']), tarea: t(300).default(''), avance: z.number().int().min(0).max(100).nullable().default(null) })).max(30).default([]),
     actividad: z.array(z.object({ externo, agente: t(80).default(''), texto: t(500, 1), fecha: z.iso.datetime() })).max(200).default([]),
     informes: z.array(z.object({ externo, clave: t(40, 1), titulo: t(200, 1), texto: t(6000, 1), fecha: z.iso.datetime() })).max(50).default([]),
+    consumo: z.object({ base, dias: z.array(z.object({ dia: z.iso.date(), clave: t(40, 1), nombre: t(80, 1), ...gasto })).max(300), tareas: z.array(z.object({ externo: t(40, 1), clave: t(40, 1), nombre: t(80, 1), titulo: t(200, 1), fecha: z.iso.datetime(), ...gasto })).max(100) }).optional(),
     retiradas: z.array(externo).max(500).default([]),
     resumen: z.object({ nuevas: meta, mensajes: meta, reels: meta, reuniones: meta }).nullable().default(null),
   }),
@@ -45,6 +48,8 @@ Object.assign(HACER, {
   ordenar: async (s, d) => { await n.ordenar(s, d.texto); }, cancelar: async (s, d) => { await n.cancelarOrden(s, d.id); },
   decidir: async (s, d) => { await n.decidir(s, d.id, d.aprobar, { asunto: d.asunto, cuerpo: d.cuerpo, antes: d.leido && huella(d.leido.asunto + '\n' + d.leido.cuerpo) }); },
 });
+/** Lo que la empresa no muestra en el celular tampoco se entrega. */
+const PANTALLA = { clientes: 'clientes' };
 const LIBRES = new Set(['latido', 'diseno', 'aprender', 'informes', 'salir', 'oficina', 'clientes', 'piezas', 'ordenes', 'ordenar', 'cancelar', 'decidir']), MAX = 2_000_000, dar = (o, status = 200) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store' } });
 export async function POST(p, { params }) {
   try {
@@ -52,6 +57,7 @@ export async function POST(p, { params }) {
     if (Number(p.headers.get('content-length')) > MAX) return dar({ error: 'Es demasiado grande.' }, 413);
     // La llave se comprueba antes de leer los datos.
     const s = accion === 'entrar' ? null : await n.deApp((p.headers.get('authorization') || '').replace(/^Bearer /, ''), !LIBRES.has(accion));
+    if (s?.tipo === 'movil' && PANTALLA[accion] && !seVe(await planDe(s.empresa_id), PANTALLA[accion], 'movil')) return dar({ error: 'Esa opción no está activa en el celular.' }, 403);
     const crudo = await p.text(); if (crudo.length > MAX) return dar({ error: 'Es demasiado grande.' }, 413);
     let j; try { j = JSON.parse(crudo || '{}'); } catch { return dar({ error: 'Los datos no son válidos.' }, 400); }
     const d = FORMAS[accion].safeParse(j); if (!d.success) return dar({ error: 'Los datos no son válidos.', campos: d.error.issues.slice(0, 5).map((i) => i.path.join('.')) }, 400);

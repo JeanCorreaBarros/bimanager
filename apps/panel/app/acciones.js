@@ -38,6 +38,7 @@ const enMaestro = (fn) => async (_, f) => intentar(async () => { await fn(await 
 export const guardarPlan = async (a, f) => enMaestro((u, f) => pl.guardarPlan(u, v(f, 'id') || null, { ...Object.fromEntries(['nombre', 'descripcion', 'equipos', 'usuarios', 'agentes'].map((k) => [k, v(f, k)])), permisos: Object.fromEntries(OPCIONES.map(([k]) => [k, v(f, k) === '1'])) }))(a, f);
 export const borrarPlan = async (a, f) => enMaestro((u, f) => pl.borrarPlan(u, v(f, 'id')))(a, f);
 export const ponerPlan = async (a, f) => enMaestro((u, f) => pl.ponerPlan(u, v(f, 'codigo'), v(f, 'plan')))(a, f);
+export const guardarExtras = async (a, f) => enMaestro((u, f) => pl.guardarExtras(u, v(f, 'codigo'), Object.fromEntries(OPCIONES.map(([k]) => [k, v(f, k)]))))(a, f);
 
 const enEmpresa = (fn) => async (_, f) => intentar(async () => { const u = await yo(), r = await fn(u, f); revalidatePath(`/e/${u.codigo}`, 'layout'); return r ?? { listo: true }; });
 export const ordenar = async (a, f) => enEmpresa(async (u, f) => { await n.ordenar(u, (v(f, 'para') ? `Para ${v(f, 'para')}: ` : '') + v(f, 'texto')); })(a, f);
@@ -55,4 +56,5 @@ export const enlaceUsuario = async (a, f) => enEmpresa(async (u, f) => resultado
 export const quitarUsuario = async (a, f) => enEmpresa((u, f) => n.quitarUsuario(u, v(f, 'id')))(a, f);
 export const ponerATrabajar = async (a, f) => enEmpresa((u, f) => n.ponerATrabajar(u, v(f, 'id')))(a, f);
 export const ponerEnConsulta = async (a, f) => enEmpresa((u, f) => n.ponerEnConsulta(u, v(f, 'id')))(a, f);
+export const guardarOpciones = async (a, f) => enEmpresa(async (u, f) => { await pl.guardarOpciones(u, Object.fromEntries(OPCIONES.filter(([k]) => v(f, `${k}.hay`)).map(([k]) => [k, Object.fromEntries(['activa', 'escritorio', 'movil'].map((c) => [c, v(f, `${k}.${c}`) === '1']))]))); return { ok: 'Guardado. Las apps lo reciben en menos de un minuto.' }; })(a, f);
 export const desconectar = async (a, f) => enEmpresa((u, f) => n.desconectar(u, v(f, 'id')))(a, f);

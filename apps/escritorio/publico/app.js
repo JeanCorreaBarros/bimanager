@@ -2,6 +2,8 @@ import { crearOficina, retrato } from '/oficina/oficina.js';
 import { conPuestos, equipoCon, oficinaBase } from '/oficina/modelo.js';
 import { ANCHO, ALTO, DIBUJOS, VOCES, MUSICAS, estiloDe, loQueDice, preparar, prepararGrabacion, conVoz, sonido, listo, dibujar, exportar, exportarImagenes, dibujarPagina, paginasDe, altoDe } from '/video.js';
 import { verNavegador } from '/navegador.js';
+import { verAyuda } from '/ayuda.js';
+import { verConsumo } from '/consumo.js';
 const $ = (s) => document.querySelector(s);
 /** Crea elementos sin interpretar HTML: los textos de terceros siempre se muestran como texto. */
 function h(tag, props = {}, ...hijos) {
@@ -384,9 +386,13 @@ function verAjustes(main) {
 }
 
 // ---------- Marco ----------
-const PANTALLAS = { oficina: ['Oficina', verOficina], plan: ['Plan del día', verPlan], embudo: ['Embudo', verEmbudo], aprobar: ['Por aprobar', verAprobar], contenido: ['Contenido', verContenido], calendario: ['Calendario', verCalendario], resultados: ['Resultados', verResultados], navegador: ['Navegador', (m) => verNavegador(m, { h, pedir, avisar, bloque, estado: () => S })], ajustes: ['Ajustes', verAjustes] };
+const PANTALLAS = { oficina: ['Oficina', verOficina], plan: ['Plan del día', verPlan], embudo: ['Embudo', verEmbudo], aprobar: ['Por aprobar', verAprobar], contenido: ['Contenido', verContenido], calendario: ['Calendario', verCalendario], resultados: ['Resultados', verResultados], consumo: ['Consumo', (m) => verConsumo(m, { h, estado: () => S, fecha, hora })], navegador: ['Navegador', (m) => verNavegador(m, { h, pedir, avisar, bloque, estado: () => S })], ajustes: ['Ajustes', verAjustes], ayuda: ['Ayuda', (m) => verAyuda(m, { h, estado: () => S, ir })] };
+/** Qué opción del panel enciende cada pantalla. Las que no están aquí se ven siempre. */
+const DEPENDE = { plan: ['plan'], embudo: ['clientes'], contenido: ['contenido'], calendario: ['calendario'], resultados: ['resultados'], consumo: ['consumo'], navegador: ['navegador', 'whatsapp', 'ensenar', 'carpetas'] };
+const seVe = (p) => { const k = DEPENDE[p], o = S.sesion?.plan; if (p === 'navegador' && !S.navegador) return false; return !k || !o?.opciones || (k.some((x) => (o.opciones[x] || 'si') === 'si') && !o.ocultas?.includes(k[0])); };
 const fijos = {}; // cada pantalla se crea una vez; así la oficina no se reinicia al cambiar
 function ir(p) {
+  if (!seVe(p)) { avisar(`${PANTALLAS[p][0]} está oculta o apagada en tu empresa.`); p = pantalla !== p && seVe(pantalla) ? pantalla : 'oficina'; }
   if (pantalla === 'navegador' && p !== 'navegador') pedir('/api/navegador/marco', { ver: false }); document.body.classList.toggle('navegando', p === 'navegador');
   if (p !== 'oficina') delete fijos[p];
   pantalla = p; const main = $('#pantalla');
@@ -396,8 +402,10 @@ function ir(p) {
   vista = fijos[p].poner; main.scrollTop = 0; pintar();
 }
 const botones = Object.fromEntries(Object.entries(PANTALLAS).map(([k, [t]]) => [k, h('button', { type: 'button', onclick: () => ir(k) }, t)])); $('#menu').append(...Object.values(botones));
+ir.puede = (p) => !!PANTALLAS[p] && seVe(p);
 function pintar() {
-  for (const [k, b] of Object.entries(botones)) { if (k === pantalla) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); b.querySelector('b')?.remove(); const n = S.piezas.length + S.listas.length; if (k === 'aprobar' && n) b.append(h('b', {}, n)); if (k === 'navegador') { b.hidden = !S.navegador; if (S.navegador?.pide) b.append(h('b', {}, 1)); } }
+  if (!seVe(pantalla)) return ir('oficina');
+  for (const [k, b] of Object.entries(botones)) { if (k === pantalla) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); b.querySelector('b')?.remove(); b.hidden = !seVe(k); const n = S.piezas.length + S.listas.length; if (k === 'aprobar' && n) b.append(h('b', {}, n)); if (k === 'navegador') { if (S.navegador?.pide) b.append(h('b', {}, 1)); } }
   { const p = S.navegador?.pide, c = $('#pide'); c.hidden = !p || pantalla === 'navegador'; if (p) { c.firstChild.textContent = p.texto; } }
   $('#aviso-modo').textContent = real() ? 'Nada se envía sin ti' : 'Empresas ficticias, nada se envía'; $('#pasar-dia').hidden = real();
   const cl = $('#claude'), k = S.encendido && (S.claude.conexion || (S.espera?.conexion ? 'falla' : null)); cl.hidden = !real() || !k; cl.className = k || ''; cl.textContent = { conectando: 'Conectando con tu Claude…', lista: 'Claude conectado', falla: 'Sin conexión con Claude' }[k] || '';

@@ -6,6 +6,7 @@ const { vencer } = require('./flujo');
 const { hoyReal } = require('./almacen');
 const { planificar } = require('./plan');
 const { encargarUna } = require('./contenido');
+const { puede, opcionDe } = require('./opciones');
 const { Pausa } = require('./claude');
 const { reparto } = require('./comun');
 // Se atiende primero a quien está más cerca de terminar una empresa.
@@ -61,7 +62,7 @@ class MotorReal extends Motor {
     for (const { id: agente } of turnos(a)) {
       if (this.vivas.size >= A_LA_VEZ) break;
       if (this.vivas.has(agente)) continue;
-      const t = a.todos("SELECT * FROM tarea WHERE agente=? AND estado='pendiente' ORDER BY id", agente).find((x) => (this.luego.get(x.id) || 0) < Date.now());
+      const t = a.todos("SELECT * FROM tarea WHERE agente=? AND estado='pendiente' ORDER BY id", agente).find((x) => (this.luego.get(x.id) || 0) < Date.now() && (!opcionDe(x) || puede(a, opcionDe(x))));
       if (!t) continue;
       a.hacer("UPDATE tarea SET estado='en_curso' WHERE id=?", t.id);
       const ac = new AbortController(); this.vivas.set(agente, { ac }); this.trabajar(t, agente, ac); this.alCambiar();
@@ -100,7 +101,7 @@ class MotorReal extends Motor {
     try {
       const r = await this.cerebro.conversar(a, texto); if (this.cerrado) return;
       a.tx(() => {
-        if (r.accion === 'contenido') encargarUna(a, r.formato, r.tema, 'directora');
+        if (r.accion === 'contenido' && !puede(a, 'contenido')) r.respuesta = 'Crear contenido está apagado en tu empresa o no está en tu plan.'; else if (r.accion === 'contenido') encargarUna(a, r.formato, r.tema, 'directora');
         if (r.accion === 'encargo' && !encargarPropio(a, r.agente, r.encargo, 'directora')) r.respuesta = 'No encuentro a ese agente. Dime su nombre como aparece en Equipo.';
         if (r.accion === 'enfoque') { a.guardar('enfoque', r.enfoque.slice(0, 200) || null); a.evento('orden', `Nuevo enfoque de búsqueda: ${r.enfoque || 'sin preferencia'}`, { agente: 'directora' }); }
         a.decir('directora', r.respuesta); alGuardar?.(r.respuesta);

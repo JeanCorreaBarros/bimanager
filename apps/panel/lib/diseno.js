@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { q, tx } from './db.js';
 import { Aviso } from './seguridad.js';
 import { anotar, exigir } from './negocio.js';
-import { exigirPlan, incluye, planDe } from './planes.js';
+import { exigirPlan, incluye, planDe, usa } from './planes.js';
 import { ACCESORIOS, conPuestos, EQUIPO, equipoCon, FIGURAS, LADOS, LIMITES, MUEBLES, MUROS, oficinaBase, PISOS, revisarOficina } from '../public/oficina/modelo.js';
 
 const t = (max, min = 0) => z.string().trim().min(min).max(max), una = (o) => z.enum(Object.keys(o)), medida = z.number().min(0).max(LIMITES.max), lado = z.number().min(LIMITES.min).max(LIMITES.max), id = z.string().regex(/^[a-z0-9]{1,12}$/), clave = z.string().regex(/^[a-z0-9]{2,20}$/), color = z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -27,7 +27,7 @@ const completa = (d) => { const equipo = equipoCon(d.agentes); return { ...d, eq
 export async function diseno(yo) { exigir(yo, 'ver'); return completa(await leer(yo.empresa_id)); }
 /** Lo que recibe la app: siempre completo, con los puestos ya repartidos. */
 export async function disenoApp(s) {
-  const plan = await planDe(s.empresa_id), v = await leer(s.empresa_id); let propios = 0; const si = (k) => incluye(plan, k);
+  const plan = await planDe(s.empresa_id), v = await leer(s.empresa_id); let propios = 0; const si = (k) => usa(plan, k);
   // Lo que el plan ya no incluye queda guardado, pero la app no lo recibe.
   const d = completa({ ...v, agentes: v.agentes.filter((a) => deBase(a.clave) || ++propios <= plan.agentes).map((a) => ({ ...a, carpeta: !!a.carpeta && si('carpetas'), whatsapp: !!a.whatsapp && si('whatsapp'), enlaces: si('navegador') ? a.enlaces || [] : [] })) }), hay = new Set(d.equipo.map((a) => a.clave));
   return { version: d.version, oficina: d.oficina, agentes: d.agentes, funciones: (si('ensenar') ? await funciones(s) : []).filter((f) => hay.has(f.clave)).map(({ id, clave, nombre, para, pasos }) => ({ id, clave, nombre, para, pasos })), logo: d.con_logo ? Buffer.from(await logo(s)).toString('base64') : null };

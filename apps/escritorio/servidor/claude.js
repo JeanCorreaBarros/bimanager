@@ -6,6 +6,9 @@ class Pausa extends Error { constructor(m, hasta) { super(m); this.hasta = hasta
 
 /** Quita toda clave o desvío de cuenta heredado del sistema. */
 const entorno = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ANTHROPIC|CLAUDE|AWS_|GOOGLE_|VERTEX)/i.test(k)));
+const N = (n) => Number(n) || 0;
+function sumarUso(m) { const l = Object.values(m || {}); return l.length ? l.reduce((t, x) => ({ entrada: t.entrada + N(x.inputTokens), salida: t.salida + N(x.outputTokens), memoria: t.memoria + N(x.cacheReadInputTokens) + N(x.cacheCreationInputTokens) }), { entrada: 0, salida: 0, memoria: 0 }) : null; }
+const deMensajes = (v) => [...v.values()].reduce((t, x) => ({ entrada: t.entrada + N(x.input_tokens), salida: t.salida + N(x.output_tokens), memoria: t.memoria + N(x.cache_read_input_tokens) + N(x.cache_creation_input_tokens) }), { entrada: 0, salida: 0, memoria: 0 });
 const usoMaximo = { five_hour: 0.85, seven_day: 0.9 };
 
 class Claude {
@@ -31,7 +34,7 @@ class Claude {
     this.plan = c.subscriptionType;
   }
   /** Pide una respuesta con forma fija. herramientas: solo [] o ['WebSearch']. */
-  async consultar({ sistema, datos, imagen, esquema, herramientas = [], vueltas = 4, senal }) {
+  async consultar({ sistema, datos, imagen, esquema, herramientas = [], vueltas = 4, senal, de }) {
     if (herramientas.some((h) => h !== 'WebSearch')) throw new Error('Herramienta no permitida para los agentes.');
     this.permitir(); this.revisarUso();
     fs.mkdirSync(this.carpeta, { recursive: true });
@@ -41,6 +44,7 @@ class Claude {
     const permitidas = new Set([...herramientas, 'StructuredOutput']);
     const texto = `<datos>\n${JSON.stringify(datos, null, 1).replace(/</g, '\\u003c')}\n</datos>`;
     const conImagen = async function* () { yield { type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imagen } }, { type: 'text', text: texto }] } }; };
+    const vistos = new Map(); let total = null; // tokens que informa Claude; si la tarea se corta, lo que alcanzó a gastar
     try {
       const q = query({
         prompt: imagen ? conImagen() : texto,
@@ -57,13 +61,14 @@ class Claude {
           if (m.apiKeySource !== 'none') throw new Pausa('Se detectó una clave de pago por uso. Solo se permite tu plan de Claude.');
           if (!this.plan) this.comprobarCuenta(await q.accountInfo());
         }
+        if (m.type === 'assistant' && m.message?.usage) vistos.set(m.message.id, m.message.usage); if (m.type === 'result') total = sumarUso(m.modelUsage);
         if (m.type === 'rate_limit_event') this.anotarUso(m.rate_limit_info);
         if (m.type === 'assistant' && ['authentication_failed', 'billing_error', 'account_on_hold', 'verification_required', 'oauth_org_not_allowed'].includes(m.error)) throw new Pausa('Tu sesión de Claude necesita atención. Vuelve a iniciar sesión en Claude Code.');
         if (m.type === 'assistant' && m.error === 'rate_limit') throw new Pausa('Tu plan de Claude llegó a su límite.', this.reinicio());
         if (m.type === 'result') { if (m.subtype === 'success' && !m.is_error && m.structured_output) return m.structured_output; throw new Error(m.subtype === 'error_max_turns' ? 'El agente no terminó a tiempo.' : 'Claude no devolvió una respuesta válida.'); }
       }
       throw new Error('Claude no respondió.');
-    } catch (e) { if (senal?.aborted) { const x = new Error('Detenido'); x.detenido = true; throw x; } if (ac.signal.aborted) throw new Error('Claude tardó demasiado.'); throw e; } finally { clearTimeout(reloj); senal?.removeEventListener('abort', parar); ac.abort(); }
+    } catch (e) { if (senal?.aborted) { const x = new Error('Detenido'); x.detenido = true; throw x; } if (ac.signal.aborted) throw new Error('Claude tardó demasiado.'); throw e; } finally { clearTimeout(reloj); senal?.removeEventListener('abort', parar); ac.abort(); try { this.alGastar?.(de, total || deMensajes(vistos)); } catch (e) { console.error('Consumo:', e.message); } }
   }
   anotarUso(i) {
     const v = i.unifiedWindows || {}; this.uso = { rechazado: i.status === 'rejected', extra: !!i.isUsingOverage, resetsAt: i.resetsAt, ventanas: Object.fromEntries(Object.entries(v).filter(([k]) => usoMaximo[k]).map(([k, x]) => [k, { uso: x.utilization, hasta: x.resetsAt }])) };
@@ -77,4 +82,4 @@ class Claude {
     for (const [k, v] of Object.entries(u.ventanas)) if (v.uso >= usoMaximo[k] && v.hasta * 1000 > ya) throw new Pausa(`El equipo se detiene para dejarte parte de tu plan de Claude (${Math.round(v.uso * 100)} % usado).`, v.hasta * 1000);
   }
 }
-module.exports = { Claude, Pausa, entorno };
+module.exports = { Claude, Pausa, entorno, sumarUso, deMensajes };

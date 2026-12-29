@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS nota(id INTEGER PRIMARY KEY, empresa_id INTEGER NOT N
 CREATE TABLE IF NOT EXISTS exclusion(clave TEXT PRIMARY KEY, nombre TEXT, motivo TEXT NOT NULL, fecha TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cita(id INTEGER PRIMARY KEY, tipo TEXT NOT NULL, dia TEXT NOT NULL, hora TEXT, titulo TEXT NOT NULL, empresa_id INTEGER, estado TEXT NOT NULL DEFAULT 'pendiente');
 CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY, de TEXT NOT NULL, texto TEXT NOT NULL, fecha TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS consumo(id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, dia TEXT NOT NULL, agente TEXT NOT NULL, tarea INTEGER, titulo TEXT NOT NULL, entrada INTEGER NOT NULL, salida INTEGER NOT NULL, memoria INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS consumo_dia ON consumo(dia, agente);
+CREATE INDEX IF NOT EXISTS consumo_tarea ON consumo(tarea);
 
 -- Cinturones de seguridad: se cumplen aunque falle el resto del código.
 CREATE TRIGGER IF NOT EXISTS exclusion_permanente BEFORE DELETE ON exclusion BEGIN SELECT RAISE(ABORT, 'La lista de exclusión es permanente'); END;

@@ -74,6 +74,12 @@ INSERT INTO plan(nombre,descripcion,orden,equipos,usuarios,agentes,permisos) SEL
 ALTER TABLE empresa ADD COLUMN IF NOT EXISTS plan_id uuid REFERENCES plan(id);
 UPDATE empresa SET plan_id=(SELECT id FROM plan ORDER BY orden,nombre LIMIT 1) WHERE plan_id IS NULL AND NOT propia;
 
+-- Las opciones que llegaron después: los planes que ya existían las reciben una sola vez.
+UPDATE plan SET permisos='{"clientes":true,"contenido":true,"plan":true,"calendario":true,"resultados":true,"consumo":true}'::jsonb||jsonb_build_object('chat',COALESCE((permisos->>'ensenar')::boolean,false))||permisos WHERE permisos->'clientes' IS NULL;
+-- extras: lo que el maestro regala (true) o bloquea (false) a una empresa. opciones: lo que la empresa apaga u oculta en sus apps.
+ALTER TABLE empresa ADD COLUMN IF NOT EXISTS extras jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE empresa ADD COLUMN IF NOT EXISTS opciones jsonb NOT NULL DEFAULT '{}';
+
 -- Contactos ya tomados, como huellas que no se pueden leer. Así dos computadores no le escriben a la misma empresa y la baja vale para todos.
 CREATE TABLE IF NOT EXISTS contacto(empresa_id uuid NOT NULL REFERENCES empresa(id), huella text NOT NULL, base text NOT NULL, baja boolean NOT NULL DEFAULT false, PRIMARY KEY (empresa_id, huella));
 -- Mensajes que salieron cada día, sumados entre todos los computadores.
@@ -178,6 +184,12 @@ CREATE TABLE IF NOT EXISTS resumen(empresa_id uuid PRIMARY KEY REFERENCES empres
 DO $f$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='resumen' AND column_name='equipo_id') THEN
   DELETE FROM resumen; ALTER TABLE resumen DROP CONSTRAINT resumen_pkey; ALTER TABLE resumen ADD COLUMN equipo_id uuid PRIMARY KEY REFERENCES equipo(id) ON DELETE CASCADE;
 END IF; END $f$;
+
+-- Tokens de Claude por computador, día y agente, y las últimas tareas.
+CREATE TABLE IF NOT EXISTS consumo(empresa_id uuid NOT NULL REFERENCES empresa(id), base text NOT NULL, dia date NOT NULL, clave text NOT NULL, nombre text NOT NULL, entrada bigint NOT NULL, salida bigint NOT NULL, memoria bigint NOT NULL, llamadas int NOT NULL, PRIMARY KEY (empresa_id, base, dia, clave));
+CREATE INDEX IF NOT EXISTS consumo_dia ON consumo(empresa_id, dia);
+CREATE TABLE IF NOT EXISTS consumo_tarea(empresa_id uuid NOT NULL REFERENCES empresa(id), externo text NOT NULL, clave text NOT NULL, nombre text NOT NULL, titulo text NOT NULL, fecha timestamptz NOT NULL, entrada bigint NOT NULL, salida bigint NOT NULL, memoria bigint NOT NULL, llamadas int NOT NULL, PRIMARY KEY (empresa_id, externo));
+CREATE INDEX IF NOT EXISTS consumo_tarea_fecha ON consumo_tarea(empresa_id, fecha DESC);
 
 CREATE TABLE IF NOT EXISTS bitacora(
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
