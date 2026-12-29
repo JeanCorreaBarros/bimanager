@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS sesion(
 CREATE INDEX IF NOT EXISTS sesion_usuario ON sesion(usuario_id);
 -- Última señal de cada sesión y de cada persona, para saber quién está activo.
 ALTER TABLE sesion ADD COLUMN IF NOT EXISTS visto timestamptz;
+-- Abierta desde la entrada del maestro. Las del acceso de empresas nunca llegan al panel maestro.
+ALTER TABLE sesion ADD COLUMN IF NOT EXISTS maestra boolean NOT NULL DEFAULT false;
 ALTER TABLE usuario ADD COLUMN IF NOT EXISTS visto timestamptz;
 
 CREATE TABLE IF NOT EXISTS orden(

@@ -9,7 +9,7 @@ services:
     mem_limit: 256m
   panel:
     build: .
-    environment: { DATABASE_URL: 'postgres://panel:solo-para-pruebas@base:5432/panel', PANEL_URL: 'http://localhost:4181', CODIGO_INICIAL: codigo-inicial-de-prueba, CLAVE_SECRETA: solo-para-pruebas-en-este-computador-123 }
+    environment: { DATABASE_URL: 'postgres://panel:solo-para-pruebas@base:5432/panel', PANEL_URL: 'http://localhost:4181', MAESTRO_ID: BIVOO-LOCAL, MAESTRO_CORREO: yo@ejemplo.com, MAESTRO_CLAVE: solo-para-pruebas, CLAVE_SECRETA: solo-para-pruebas-en-este-computador-123 }
     ports: ['127.0.0.1:4181:3000']
     depends_on: { base: { condition: service_healthy } }
     mem_limit: 512m

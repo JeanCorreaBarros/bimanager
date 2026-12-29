@@ -21,8 +21,9 @@ La licencia gratuita de EasyPanel permite 3 proyectos. Si ya los usas, agrega es
    ```
    DATABASE_URL=la dirección interna del paso 1
    PANEL_URL=https://panel.bi-voo.com
-   CODIGO_INICIAL=un texto secreto tuyo de 16 caracteres o más
-   CLAVE_SECRETA=otro texto secreto tuyo, de 32 caracteres o más. Cifra las claves de IA de las empresas; no lo cambies después
+   MAESTRO_CORREO=tu correo
+   MAESTRO_CLAVE=una contraseña inicial de 10 caracteres o más
+   CLAVE_SECRETA=un texto secreto tuyo, de 32 caracteres o más. Cifra las claves de IA de las empresas; no lo cambies después
    HORAS_SIN_INTERNET=24
    ```
 
@@ -32,9 +33,10 @@ La licencia gratuita de EasyPanel permite 3 proyectos. Si ya los usas, agrega es
 Escribe las contraseñas solo en EasyPanel, nunca en GitHub ni por chat.
 
 ## 4. La primera entrada
-1. Abre `https://panel.bi-voo.com`. La primera vez aparece **Configurar el panel**. Hazlo apenas termine el despliegue.
-2. Escribe el código inicial y crea tu empresa y tu usuario maestro.
-3. Anota el ID que aparece: se usa para entrar al panel y a la app. Esa pantalla no vuelve a funcionar.
+1. Abre `https://panel.bi-voo.com/master` y entra con tu correo y contraseña inicial. Esa entrada es solo tuya.
+2. Entra a **Mi perfil** y cambia la contraseña. Desde ahí vale la nueva: la de EasyPanel ya no sirve, aunque vuelvas a implementar. Puedes borrar `MAESTRO_CLAVE`.
+3. Las empresas se crean solo en el panel maestro. Cada persona entra en `https://panel.bi-voo.com` con el ID, el correo y la contraseña de su empresa.
+4. En el panel maestro está también el ID de tu propia empresa: con él entras a la app.
 
 ## 5. Correos de invitación (opcional)
 Agrega en **Environment** los datos `SMTP_...` de un correo de tu empresa y pulsa **Deploy**. Sin esto, el panel te muestra un enlace para que tú se lo mandes a cada persona, y nadie puede recuperar su contraseña por su cuenta.
@@ -48,7 +50,7 @@ Sube el código nuevo a GitHub, ejecuta **Publicar panel** y luego pulsa **Imple
 ## Si algo falla
 - **La página no abre:** revisa que el puerto del dominio sea 3000 y que la dirección ya apunte a tu servidor.
 - **`/api/salud` responde `ok: false`:** el panel no llega a la base. Revisa `DATABASE_URL`.
-- **«Primero escribe CODIGO_INICIAL»:** falta ese valor o tiene menos de 16 caracteres.
+- **«Falta la cuenta maestra»:** falta `MAESTRO_CORREO` o `MAESTRO_CLAVE`.
 
 ## Probar en tu computador
 - `npm run prueba`: abre `http://localhost:4180` con datos ficticios. Antes, `npm install` y `npm run build`.

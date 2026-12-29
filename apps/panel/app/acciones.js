@@ -18,11 +18,11 @@ const mismas = (f) => { if (v(f, 'clave') !== v(f, 'clave2')) throw new Aviso('L
 
 export const entrar = async (_, f) => intentar(async () => {
   const r = await n.entrarWeb({ codigo: v(f, 'codigo'), correo: v(f, 'correo'), clave: v(f, 'clave'), ip: await ip() });
-  await guardarSesion(r.llave, r.dias); redirect(r.maestro ? '/maestro' : `/e/${r.codigo}`);
+  await guardarSesion(r.llave, r.dias); redirect(`/e/${r.codigo}`);
 });
-export const configurar = async (_, f) => intentar(async () => {
-  mismas(f); const c = await n.configurar({ codigoInicial: v(f, 'inicial'), empresa: v(f, 'empresa'), ciudad: v(f, 'ciudad'), nombre: v(f, 'nombre'), correo: v(f, 'correo'), clave: v(f, 'clave'), ip: await ip() });
-  return { ok: 'Panel configurado. Este es tu ID:', codigo: c, nota: 'Anótalo. Lo necesitas para entrar al panel y a la app.' };
+export const entrarMaestro = async (_, f) => intentar(async () => {
+  const r = await n.entrarMaestro({ correo: v(f, 'correo'), clave: v(f, 'clave'), ip: await ip() });
+  await guardarSesion(r.llave, r.dias); redirect('/maestro');
 });
 export const crearClave = async (_, f) => intentar(async () => { mismas(f); const c = await n.crearClave(v(f, 'llave'), v(f, 'clave')); return { ok: 'Contraseña creada. El ID de tu empresa es:', codigo: c, nota: 'Ya puedes entrar al panel y a la app.' }; });
 export const olvide = async (_, f) => intentar(async () => {

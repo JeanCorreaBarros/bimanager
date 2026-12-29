@@ -11,7 +11,7 @@ export async function guardarSesion(llave, dias) { (await cookies()).set(nombreC
 /** La última dirección de la lista la escribe el proxy de EasyPanel; las anteriores las puede inventar el visitante. */
 export const ipDe = (h) => (h.get('x-forwarded-for') || '').split(',').pop().trim() || 'local';
 export const ip = async () => ipDe(await headers());
-export async function maestro() { const yo = await quien(); if (!yo) redirect('/entrar'); if (!yo.maestro) notFound(); return yo; }
+export async function maestro() { const yo = await quien(); if (!yo) redirect('/master'); if (!yo.maestro) notFound(); return yo; }
 /** Cada persona solo entra a su empresa. El ID de la dirección tiene que ser el suyo. */
 export async function deEmpresa(params) { const yo = await quien(); if (!yo) redirect('/entrar'); if ((await params).codigo !== yo.codigo) notFound(); return yo; }
 /** Ejecuta una acción y convierte los avisos en texto; los fallos internos no se muestran. */

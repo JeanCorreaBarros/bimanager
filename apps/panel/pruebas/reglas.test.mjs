@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 process.env.PANEL_PRUEBA = '1'; delete process.env.DATABASE_URL; if (process.env.PRUEBA_PG) { process.env.DATABASE_URL = process.env.PRUEBA_PG; delete process.env.PANEL_PRUEBA; }
-process.env.CODIGO_INICIAL = 'codigo-inicial-de-prueba'; process.env.CLAVE_SECRETA ||= 'solo-para-pruebas-'.repeat(3);
+process.env.CLAVE_SECRETA ||= 'solo-para-pruebas-'.repeat(3);
 const { Aviso } = await import('../lib/seguridad.js');
 const n = await import('../lib/negocio.js'), { q, uno, base } = await import('../lib/db.js'), { huella } = await import('../lib/seguridad.js');
 const C = 'clave-de-pruebas', ip = '1', falla = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); return true; });
@@ -13,13 +13,16 @@ const pie = (e, cl, cuerpo = 'Hola') => ({ externo: e, clienteExterno: cl, tipo:
 const marca = (p) => huella(p.asunto + '\n' + p.cuerpo);
 
 before(async () => {
-  await falla(n.configurar({ codigoInicial: 'no', ip }), /no coincide/);
-  const cod = await n.configurar({ codigoInicial: process.env.CODIGO_INICIAL, empresa: 'Bi-voo', nombre: 'Yo', correo: 'Yo@Ejemplo.com', clave: C, ip });
-  assert.match(cod, /^BIVOO-[A-Z2-9]{4}$/);
-  await falla(n.configurar({ codigoInicial: process.env.CODIGO_INICIAL, empresa: 'X', nombre: 'Y', correo: 'y@e.com', clave: C, ip }), /ya está configurado/);
-  maestro = await yo(cod, 'yo@ejemplo.com');
+  const cod = 'BIVOO-2026', E = process.env, inicial = 'clave-inicial-de-entorno', entra = (clave) => n.entrarMaestro({ correo: 'yo@ejemplo.com', clave, ip }); delete E.MAESTRO_ID;
+  await falla(entra(C), /Falta la cuenta maestra/); Object.assign(E, { MAESTRO_ID: 'bivoo-2026', MAESTRO_CORREO: 'Yo@Ejemplo.com', MAESTRO_CLAVE: 'corta' }); await falla(entra(C), /10 caracteres/);
+  E.MAESTRO_CLAVE = inicial; await falla(entra('otra-clave-cualquiera'), /no coinciden/); const t = (await entra(inicial)).llave; assert.equal((await n.deSesion(t)).maestro, true);
+  // Al cambiarla en Mi perfil, la de la variable deja de servir; otra variable tampoco crea otro maestro.
+  await n.cambiarClave(await n.deSesion(t), inicial, C, t); await falla(entra(inicial), /no coinciden/); E.MAESTRO_ID = 'OTRO-2026'; await n.asegurarMaestro(); assert.equal((await uno('SELECT count(*)::int n FROM usuario WHERE maestro')).n, 1);
+  maestro = await n.deSesion((await entra(C)).llave);
+  // Por el acceso de empresas, ni la cuenta maestra llega al panel maestro; y una empresa no entra por el del maestro.
+  const comun = await yo(cod, 'yo@ejemplo.com'); assert.equal(comun.maestro, false); await falla(n.empresas(comun), /No tienes permiso/);
   const alta = async (empresa) => { const r = await n.crearEmpresa(maestro, { empresa, nombre: 'Dueño', correo: 'd@ejemplo.com' }); assert.equal(await n.crearClave(r.llave, C), r.codigo); await falla(n.crearClave(r.llave, C), /ya se usó/); return r.codigo; };
-  A = await alta('Panadería Ñandú'); B = await alta('Otra'); dueno = await yo(A, 'd@ejemplo.com'); otra = await yo(B, 'd@ejemplo.com');
+  A = await alta('Panadería Ñandú'); B = await alta('Otra'); dueno = await yo(A, 'd@ejemplo.com'); otra = await yo(B, 'd@ejemplo.com'); await falla(n.entrarMaestro({ correo: 'd@ejemplo.com', clave: C, ip }), /no coinciden/);
   for (const [correo, rol] of [['e@ejemplo.com', 'equipo'], ['v@ejemplo.com', 'ver']]) await n.crearClave((await n.invitarUsuario(dueno, { nombre: rol, correo, rol })).llave, C);
   equipo = await yo(A, 'e@ejemplo.com'); ver = await yo(A, 'v@ejemplo.com');
 });

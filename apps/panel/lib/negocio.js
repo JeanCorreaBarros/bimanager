@@ -18,10 +18,10 @@ export async function contar(clave, tope, minutos) {
     ON CONFLICT(clave) DO UPDATE SET veces=CASE WHEN intento.hasta<now() THEN 1 ELSE intento.veces+1 END, hasta=CASE WHEN intento.hasta<now() THEN excluded.hasta ELSE intento.hasta END RETURNING veces`, [huella(clave), minutos]);
   if (f.veces > tope) throw new Aviso('Demasiados intentos. Espera 15 minutos y prueba de nuevo.', 429);
 }
-async function abrirSesion(usuario, dias, equipo = null) {
+async function abrirSesion(usuario, dias, equipo = null, maestra = false) {
   const t = llave();
   await q('DELETE FROM sesion WHERE vence<now()'); await q('DELETE FROM intento WHERE hasta<now()');
-  await q("INSERT INTO sesion(huella,usuario_id,equipo_id,vence,visto) VALUES($1,$2,$3,now()+$4*interval '1 day',now())", [huella(t), usuario, equipo, dias]); await q('UPDATE usuario SET visto=now() WHERE id=$1', [usuario]);
+  await q("INSERT INTO sesion(huella,usuario_id,equipo_id,vence,visto,maestra) VALUES($1,$2,$3,now()+$4*interval '1 day',now(),$5)", [huella(t), usuario, equipo, dias, maestra]); await q('UPDATE usuario SET visto=now() WHERE id=$1', [usuario]);
   return t;
 }
 async function identificar({ codigo, correo, clave, ip }) {
@@ -36,32 +36,38 @@ export async function entrarWeb(d) {
   const u = await identificar(d);
   if (!u.activa) throw new Aviso('El acceso de tu empresa está desactivado. Escribe a tu proveedor.', 403, { bloqueada: true });
   await q('UPDATE usuario SET ultima_entrada=now() WHERE id=$1', [u.id]);
-  return { llave: await abrirSesion(u.id, DIAS_WEB), codigo: u.codigo, maestro: u.maestro, dias: DIAS_WEB };
+  return { llave: await abrirSesion(u.id, DIAS_WEB), codigo: u.codigo, dias: DIAS_WEB };
+}
+/** La entrada del maestro, aparte de la de las empresas: solo correo y contraseña. */
+export async function entrarMaestro({ correo, clave, ip }) {
+  correo = limpiarCorreo(correo); await contar(`ip:${ip}`, 60, 15); await contar(`m:${correo}`, 8, 15); await asegurarMaestro();
+  const u = await uno('SELECT id,clave FROM usuario WHERE maestro AND correo=$1', [correo]); if (!(await comprobarClave(clave, u?.clave))) throw new Aviso('El correo o la contraseña no coinciden.', 401);
+  await q('DELETE FROM intento WHERE clave=$1', [huella(`m:${correo}`)]); await q('UPDATE usuario SET ultima_entrada=now() WHERE id=$1', [u.id]); return { llave: await abrirSesion(u.id, DIAS_WEB, null, true), dias: DIAS_WEB };
 }
 /** Persona de una sesión web, o null. Una empresa desactivada pierde el acceso en el acto. */
 export async function deSesion(t) {
   if (!t) return null;
-  return uno(`SELECT u.id, u.nombre, u.correo, u.rol, u.maestro, u.empresa_id, e.codigo, e.nombre AS empresa, e.propia, e.claude FROM sesion s JOIN usuario u ON u.id=s.usuario_id JOIN empresa e ON e.id=u.empresa_id
+  return uno(`SELECT u.id, u.nombre, u.correo, u.rol, (u.maestro AND s.maestra) maestro, u.empresa_id, e.codigo, e.nombre AS empresa, e.propia, e.claude FROM sesion s JOIN usuario u ON u.id=s.usuario_id JOIN empresa e ON e.id=u.empresa_id
     WHERE s.huella=$1 AND s.vence>now() AND s.equipo_id IS NULL AND e.activa`, [huella(t)]);
 }
 /** Señal de que la persona tiene el panel a la vista. Sin sesión válida devuelve false. */
 export async function presente(t) { const yo = await deSesion(t); if (!yo) return false; await q('UPDATE sesion SET visto=now() WHERE huella=$1', [huella(t)]); await q('UPDATE usuario SET visto=now() WHERE id=$1', [yo.id]); return true; }
 export const salir = (t) => q('DELETE FROM sesion WHERE huella=$1', [huella(t || '')]);
 
-export const hayMaestro = async () => !!(await uno('SELECT 1 FROM usuario WHERE maestro'));
-export async function configurar({ codigoInicial, empresa, ciudad, nombre, correo, clave, ip }) {
-  await contar(`cfg:${ip}`, 8, 15);
-  const esperado = process.env.CODIGO_INICIAL || '';
-  if (esperado.length < 16) throw new Aviso('Primero escribe CODIGO_INICIAL, de 16 caracteres o más, en EasyPanel.');
-  if (huella(codigoInicial) !== huella(esperado)) throw new Aviso('El código inicial no coincide.', 401);
-  revisarClave(clave); const c = await cifrarClave(clave), v = correoValido(correo), n = texto(nombre, 'tu nombre'), en = texto(empresa, 'el nombre de la empresa');
-  return tx(async (x) => {
-    await x('LOCK TABLE usuario IN SHARE ROW EXCLUSIVE MODE');
-    if ((await x('SELECT 1 FROM usuario WHERE maestro')).length) throw new Aviso('El panel ya está configurado.', 409);
-    const codigo = await codigoLibre(x, en), [e] = await x("INSERT INTO empresa(codigo,nombre,ciudad,claude,propia) VALUES($1,$2,$3,'cuenta',true) RETURNING id", [codigo, en, String(ciudad || '').trim().slice(0, 80)]);
-    await x("INSERT INTO usuario(empresa_id,correo,nombre,rol,maestro,clave) VALUES($1,$2,$3,'dueno',true,$4)", [e.id, v, n, c]);
-    await anotar(x, e.id, n, 'Configuró el panel'); return codigo;
-  });
+let maestroListo = false;
+/** La cuenta maestra sale de las variables de entorno, una sola vez. Cuando existe, esas variables ya no cuentan: vale la contraseña que la persona ponga en Mi perfil. */
+export async function asegurarMaestro() {
+  if (maestroListo) return; if (await uno('SELECT 1 FROM usuario WHERE maestro')) { maestroListo = true; return; }
+  const { MAESTRO_ID, MAESTRO_CORREO, MAESTRO_CLAVE, MAESTRO_NOMBRE, MAESTRO_EMPRESA } = process.env, codigo = limpiarCodigo(MAESTRO_ID);
+  if (!MAESTRO_CORREO || !MAESTRO_CLAVE) throw new Aviso('Falta la cuenta maestra: escribe MAESTRO_CORREO y MAESTRO_CLAVE en EasyPanel e implementa otra vez.', 503);
+  if (codigo && !/^[A-Z0-9][A-Z0-9-]{3,19}$/.test(codigo)) throw new Aviso('MAESTRO_ID debe tener de 4 a 20 letras, números o guiones, sin espacios ni tildes.', 503);
+  if (MAESTRO_CLAVE.length < 10) throw new Aviso('MAESTRO_CLAVE debe tener al menos 10 caracteres.', 503);
+  revisarClave(MAESTRO_CLAVE); const c = await cifrarClave(MAESTRO_CLAVE), v = correoValido(MAESTRO_CORREO), nombre = texto(MAESTRO_NOMBRE || 'Administrador', 'tu nombre'), empresa = texto(MAESTRO_EMPRESA || 'Bi-voo', 'el nombre de la empresa');
+  await tx(async (x) => {
+    await x('LOCK TABLE usuario IN SHARE ROW EXCLUSIVE MODE'); if ((await x('SELECT 1 FROM usuario WHERE maestro')).length) return;
+    const [e] = await x("INSERT INTO empresa(codigo,nombre,claude,propia) VALUES($1,$2,'cuenta',true) RETURNING id", [codigo || await codigoLibre(x, empresa), empresa]);
+    await x("INSERT INTO usuario(empresa_id,correo,nombre,rol,maestro,clave) VALUES($1,$2,$3,'dueno',true,$4)", [e.id, v, nombre, c]); await anotar(x, e.id, nombre, 'Creó la cuenta maestra');
+  }); maestroListo = true;
 }
 
 /* ---------- Invitaciones y contraseñas ---------- */
