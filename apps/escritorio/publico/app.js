@@ -407,6 +407,7 @@ function pintar() {
   if (!seVe(pantalla)) return ir('oficina');
   for (const [k, b] of Object.entries(botones)) { if (k === pantalla) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); b.querySelector('b')?.remove(); b.hidden = !seVe(k); const n = S.piezas.length + S.listas.length; if (k === 'aprobar' && n) b.append(h('b', {}, n)); if (k === 'navegador') { if (S.navegador?.pide) b.append(h('b', {}, 1)); } }
   { const p = S.navegador?.pide, c = $('#pide'); c.hidden = !p || pantalla === 'navegador'; if (p) { c.firstChild.textContent = p.texto; } }
+  { const n = S.sesion?.chats || 0, c = $('#chats'); c.hidden = !n; c.firstChild.textContent = `${cta(n, 'persona espera', 'personas esperan')} tu respuesta en el chat.`; }
   $('#aviso-modo').textContent = real() ? 'Nada se envía sin ti' : 'Empresas ficticias, nada se envía'; $('#pasar-dia').hidden = real();
   const cl = $('#claude'), k = S.encendido && (S.claude.conexion || (S.espera?.conexion ? 'falla' : null)); cl.hidden = !real() || !k; cl.className = k || ''; cl.textContent = { conectando: 'Conectando con tu Claude…', lista: 'Claude conectado', falla: 'Sin conexión con Claude' }[k] || '';
   const s = S.sesion; $('#sesion').hidden = !s; if (s) { const t = $('#sesion span'); t.textContent = s.sinRed ? 'Sin conexión con el panel' : s.aviso || s.empresa; t.title = `${s.usuario}, ID ${s.codigo}${s.copiar === false ? '. No se copian datos al panel' : ''}`; t.className = s.sinRed || s.aviso ? 'mal' : ''; }
@@ -416,6 +417,7 @@ function pintar() {
   oficina?.actualizar(S); vista(); if ($('#ficha').open) pintarFicha();
 }
 $('#pide').append(h('span'), h('button', { type: 'button', class: 'principal', onclick: () => ir('navegador') }, 'Ver y decidir'));
+$('#chats').append(h('span'), h('button', { type: 'button', class: 'principal', onclick: () => pedir('/api/sesion/panel', { chats: true }) }, 'Responder en el panel'));
 $('#encender').setAttribute('aria-label', 'Oficina');
 $('#encender').onclick = () => pedir('/api/encender', { si: !S.encendido });
 $('#abrir-panel').onclick = () => pedir('/api/sesion/panel', {});

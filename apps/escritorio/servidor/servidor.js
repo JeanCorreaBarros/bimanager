@@ -71,7 +71,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
   const id = (v) => { const n = Number(v); if (!Number.isSafeInteger(n)) throw new ErrorRegla('Dato no válido.', 400); return n; };
 
   const RUTAS = {
-    ...(sesion ? { 'POST /api/sesion/salir': () => sesion.salir(), 'POST /api/sesion/panel': () => sesion.panel() } : {}),
+    ...(sesion ? { 'POST /api/sesion/salir': () => sesion.salir(), 'POST /api/sesion/panel': (b) => sesion.panel(b.chats === true) } : {}),
     'POST /api/navegador/marco': (b) => { const n = (v) => Math.min(9999, Math.max(0, Number(v) || 0)); conNav().d.marco({ x: n(b.x), y: n(b.y), w: n(b.w), h: n(b.h), ver: b.ver === true }); return { bien: true, callado: true }; },
     'POST /api/navegador/abrir': (b) => conNav().abrir(b.whatsapp ? WHATSAPP : String(b.url || '')),
     'POST /api/navegador/atras': () => { conNav().libre(); nav.d.atras(); }, 'POST /api/navegador/recargar': () => { conNav().libre(); nav.d.recargar(); },

@@ -191,6 +191,19 @@ CREATE INDEX IF NOT EXISTS consumo_dia ON consumo(empresa_id, dia);
 CREATE TABLE IF NOT EXISTS consumo_tarea(empresa_id uuid NOT NULL REFERENCES empresa(id), externo text NOT NULL, clave text NOT NULL, nombre text NOT NULL, titulo text NOT NULL, fecha timestamptz NOT NULL, entrada bigint NOT NULL, salida bigint NOT NULL, memoria bigint NOT NULL, llamadas int NOT NULL, PRIMARY KEY (empresa_id, externo));
 CREATE INDEX IF NOT EXISTS consumo_tarea_fecha ON consumo_tarea(empresa_id, fecha DESC);
 
+-- Agentes de chat para la web, tienda o app de la empresa. El id es público; lo que escribe cada visitante se abre solo con su llave.
+CREATE TABLE IF NOT EXISTS chat(id text PRIMARY KEY, empresa_id uuid NOT NULL REFERENCES empresa(id), clave text NOT NULL, activo boolean NOT NULL DEFAULT false, config jsonb NOT NULL DEFAULT '{}', creado timestamptz NOT NULL DEFAULT now(), UNIQUE (empresa_id, clave));
+CREATE TABLE IF NOT EXISTS conversacion(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), chat_id text NOT NULL REFERENCES chat(id) ON DELETE CASCADE, empresa_id uuid NOT NULL REFERENCES empresa(id), huella text NOT NULL UNIQUE, nombre text NOT NULL DEFAULT '', sitio text NOT NULL DEFAULT '', creada timestamptz NOT NULL DEFAULT now(), ultimo timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS conversacion_empresa ON conversacion(empresa_id, ultimo DESC);
+CREATE TABLE IF NOT EXISTS chat_mensaje(
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, conversacion_id uuid NOT NULL REFERENCES conversacion(id) ON DELETE CASCADE, de text NOT NULL CHECK (de IN ('visita','empresa')), texto text NOT NULL,
+  estado text NOT NULL CHECK (estado IN ('espera','pensando','atendido','por_aprobar','enviado','descartado')), nota text NOT NULL DEFAULT '', quien text, equipo_id uuid REFERENCES equipo(id) ON DELETE SET NULL, creado timestamptz NOT NULL DEFAULT now(), actualizado timestamptz NOT NULL DEFAULT now(),
+  -- Ninguna respuesta le llega a un visitante sin el nombre de quien la aprobó.
+  CONSTRAINT respuesta_aprobada CHECK (de='visita' OR estado<>'enviado' OR quien IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS chat_mensaje_de ON chat_mensaje(conversacion_id, id);
+CREATE INDEX IF NOT EXISTS chat_mensaje_espera ON chat_mensaje(estado) WHERE estado IN ('espera','pensando','por_aprobar');
+
 CREATE TABLE IF NOT EXISTS bitacora(
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   empresa_id uuid NOT NULL REFERENCES empresa(id),

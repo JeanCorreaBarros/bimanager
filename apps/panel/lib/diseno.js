@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { q, tx } from './db.js';
 import { Aviso } from './seguridad.js';
 import { anotar, exigir } from './negocio.js';
+import { crearChat } from './chat.js';
 import { exigirPlan, incluye, planDe, usa } from './planes.js';
 import { ACCESORIOS, conPuestos, EQUIPO, equipoCon, FIGURAS, LADOS, LIMITES, MUEBLES, MUROS, oficinaBase, PISOS, revisarOficina } from '../public/oficina/modelo.js';
 
@@ -15,7 +16,7 @@ const OFICINA = z.object({ pisos: z.array(z.object({
 })).min(1).max(LIMITES.pisos) });
 /** Solo direcciones públicas y seguras: ni redes internas ni archivos. */
 const enlaceValido = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && !x.username && !x.password && /\.[a-z]{2,}$/i.test(x.hostname) && !/\.(local|localhost|internal|lan|home)$/i.test(x.hostname); } catch { return false; } };
-const AGENTE = z.object({ nombre: t(40, 2), oficio: t(160, 3), instrucciones: t(1500), color, figura: una(FIGURAS), accesorio: una(ACCESORIOS), diario: t(600).default(''), web: z.boolean().default(false), carpeta: z.boolean().default(false), whatsapp: z.boolean().default(false),
+const AGENTE = z.object({ tipo: z.enum(['trabajo', 'chat']).default('trabajo'), nombre: t(40, 2), oficio: t(160, 3), instrucciones: t(1500), color, figura: una(FIGURAS), accesorio: una(ACCESORIOS), diario: t(600).default(''), web: z.boolean().default(false), carpeta: z.boolean().default(false), whatsapp: z.boolean().default(false),
   enlaces: z.array(z.object({ url: z.string().trim().max(300).refine(enlaceValido), que: t(300, 3) })).max(10).default([]) });
 const PASO = z.object({ tipo: z.enum(['ir', 'pulsar', 'escribir', 'elegir', 'nota']), nombre: t(200).default(''), ejemplo: t(120).default(''), nota: t(300).default(''), sitio: t(200).default('') }).refine((p) => p.tipo === 'nota' ? p.nota.length > 1 : p.nombre);
 const FUNCION = z.object({ nombre: t(80, 3), para: t(300).default(''), pasos: z.array(PASO).min(1).max(60) }), FUNCIONES = 30;
@@ -67,20 +68,22 @@ export function guardarLogo(yo, imagen) {
 /** Cambia un agente, o crea uno propio si no llega clave. */
 export function guardarAgente(yo, cual, datos) {
   exigir(yo, 'administrar'); const r = AGENTE.safeParse(datos); if (!r.success) throw new Aviso(CAMPOS[r.error.issues[0].path[0]] || 'Revisa los datos del agente.');
-  return cambiar(yo, null, cual ? `Cambió al agente ${r.data.nombre}` : `Creó al agente ${r.data.nombre}`, (d, _x, plan) => {
+  return cambiar(yo, null, cual ? `Cambió al agente ${r.data.nombre}` : `Creó al agente ${r.data.nombre}`, async (d, x, plan) => {
     const equipo = equipoCon(d.agentes), igual = (a) => a.nombre.toLowerCase() === r.data.nombre.toLowerCase(); let c = cual;
     if (c && !equipo.some((a) => a.clave === c)) throw new Aviso('Ese agente no existe.', 404); if (equipo.some((a) => a.clave !== c && igual(a))) throw new Aviso('Ya hay un agente con ese nombre.');
     if (!c && d.agentes.filter((x) => !deBase(x.clave)).length >= plan.agentes) throw new Aviso(plan.agentes ? `Tu plan ${plan.nombre} incluye hasta ${plan.agentes} agentes propios.` : `Tu plan ${plan.nombre} no incluye agentes propios.`);
     if (!c) { if (equipo.length >= LIMITES.agentes) throw new Aviso(`Puedes tener hasta ${LIMITES.agentes - EQUIPO.length} agentes propios.`); c = `p${randomBytes(6).toString('hex')}`; }
     // Lo que el plan no incluye se queda como estaba.
     const antes = d.agentes.find((x) => x.clave === c) || {}; if (!incluye(plan, 'carpetas')) r.data.carpeta = !!antes.carpeta; if (!incluye(plan, 'whatsapp')) r.data.whatsapp = !!antes.whatsapp; if (!incluye(plan, 'navegador')) r.data.enlaces = antes.enlaces || [];
-    const { diario, web, ...comun } = r.data, a = deBase(c) ? { clave: c, ...comun } : { clave: c, ...r.data };
+    // El tipo se elige al crear y no cambia: su chat y su ID dependen de él.
+    r.data.tipo = cual ? antes.tipo || 'trabajo' : r.data.tipo; if (!cual && r.data.tipo === 'chat') { exigirPlan(plan, 'chat'); await crearChat(x, yo.empresa_id, c); }
+    const { diario, web, tipo, ...comun } = r.data, a = deBase(c) ? { clave: c, ...comun } : { clave: c, ...r.data };
     return { clave: c, agentes: d.agentes.some((x) => x.clave === c) ? d.agentes.map((x) => (x.clave === c ? a : x)) : [...d.agentes, a], oficina: d.oficina || oficinaBase() };
   });
 }
 /** Quita un agente propio, o deja uno de los nueve como venía. */
 export function quitarAgente(yo, c) {
-  return cambiar(yo, null, deBase(c) ? `Dejó a ${deBase(c).nombre} como venía` : 'Quitó un agente', async (d, x) => { if (!d.agentes.some((a) => a.clave === c)) throw new Aviso('Ese agente no existe o no tiene cambios.', 404); await x('DELETE FROM funcion WHERE empresa_id=$1 AND clave=$2', [yo.empresa_id, c]); return { agentes: d.agentes.filter((a) => a.clave !== c) }; });
+  return cambiar(yo, null, deBase(c) ? `Dejó a ${deBase(c).nombre} como venía` : 'Quitó un agente', async (d, x) => { if (!d.agentes.some((a) => a.clave === c)) throw new Aviso('Ese agente no existe o no tiene cambios.', 404); await x('DELETE FROM funcion WHERE empresa_id=$1 AND clave=$2', [yo.empresa_id, c]); await x('DELETE FROM chat WHERE empresa_id=$1 AND clave=$2', [yo.empresa_id, c]); return { agentes: d.agentes.filter((a) => a.clave !== c) }; });
 }
 /* ---------- Funciones aprendidas ---------- */
 export const funciones = (s) => q('SELECT id::text,clave,nombre,para,pasos,quien,creada FROM funcion WHERE empresa_id=$1 ORDER BY creada,id', [s.empresa_id]);

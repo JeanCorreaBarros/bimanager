@@ -113,7 +113,7 @@ main.navegador{padding:0;display:grid;grid-template-columns:340px minmax(0,1fr);
 .marco{background:var(--papel);border-radius:16px;display:grid;place-content:center;color:var(--suave);min-height:0}
 .pasos{padding-left:22px;display:grid;gap:8px;overflow-wrap:anywhere}.pasos li>*{display:block}.pasos input{margin:4px 0}.ruta{overflow-wrap:anywhere;font-weight:700}
 .grabando:before{content:"";display:inline-block;width:11px;height:11px;margin-right:8px;border-radius:50%;background:var(--rojo)}
-#pide{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;display:flex;gap:14px;align-items:center;max-width:min(720px,92vw);background:var(--crema);border:2px solid #e0a52b;border-radius:16px;padding:10px 14px}#pide[hidden]{display:none}#pide button{flex:none}
+#pide,#chats{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;display:flex;gap:14px;align-items:center;max-width:min(720px,92vw);background:var(--crema);border:2px solid #e0a52b;border-radius:16px;padding:10px 14px}#pide[hidden],#chats[hidden]{display:none}#pide button,#chats button{flex:none}#chats:not([hidden]){bottom:84px}
 .navegando #avisos{right:auto;left:200px}
 .mandos section{margin:0}
 

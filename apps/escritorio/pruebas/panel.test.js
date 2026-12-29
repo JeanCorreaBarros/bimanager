@@ -12,7 +12,8 @@ async function panelFalso() {
     if (P.cae) return q.socket.destroy(); P.pedidos.push([a, d]); const hasta = new Date(Date.now() + P.horas * 3600e3).toISOString();
     if (a === 'entrar') return d.clave !== 'buena' ? dar(401, { error: 'El ID, el correo o la contraseña no coinciden.' }) : !P.activa ? dar(403, { error: 'Desactivado', bloqueada: true }) : dar(200, { llave: P.llave, empresa: { codigo: d.codigo, nombre: P.nombre, claude: P.claude }, usuario: { nombre: 'Ana', rol: P.rol }, trabaja: P.trabaja, validoHasta: hasta });
     if (q.headers.authorization !== `Bearer ${P.llave}`) return dar(401, { error: 'Vuelve a iniciar sesión.' }); if (!P.activa) return dar(403, { error: 'Desactivado', bloqueada: true });
-    if (a === 'latido') return dar(200, { activa: true, trabaja: P.trabaja, varios: P.varios, principal: P.principal, rol: P.rol, claude: P.claude, ordenes: P.orden ? 1 : 0, diseno: P.diseno?.version, validoHasta: hasta }); if (a === 'diseno') return dar(200, P.diseno);
+    if (a === 'latido') return dar(200, { activa: true, trabaja: P.trabaja, varios: P.varios, principal: P.principal, chats: P.chats, rol: P.rol, claude: P.claude, ordenes: P.orden ? 1 : 0, diseno: P.diseno?.version, validoHasta: hasta }); if (a === 'diseno') return dar(200, P.diseno);
+    if (a === 'tomarchat') { const c = P.chat || null; P.chat = null; return dar(200, { chat: c }); }
     if (a === 'contactos') return dar(200, { ajenos: P.ajenos || [] }); if (a === 'salida' && P.salida) return dar(P.salida[0], { error: P.salida[1] });
     if (a === 'tomar') return dar(200, { orden: P.orden }); if (a === 'terminar') P.orden = null;
     if (a === 'aprobadas') return dar(200, { piezas: P.aprobadas, rechazadas: P.rechazadas, esperan: P.esperan }); dar(200, { ok: true });
@@ -133,3 +134,9 @@ test('con varios computadores no se repiten clientes, la baja se comparte y el p
 test('con varios computadores hace falta compartir los clientes', async () => {
   const datos = fs.mkdtempSync(path.join(os.tmpdir(), 'bivoo-puerta-')), a = new Almacen(datos, 'real'); mensaje(a); a.cerrar(); const P = await panelFalso(), p = await app(P, { datos }); await p.entrar(ana); await p.permitir(false); assert.ok(p.oficina); P.varios = true; await p.paso(); assert.equal(p.estado, 'permiso'); assert.ok(!p.oficina); await p.permitir(false); assert.equal(p.estado, 'permiso'); await p.permitir(true); assert.ok(p.oficina); await p.cerrar(); P.cerrar();
 });
+test('las respuestas del chat web quedan como borrador en el panel; con la oficina apagada nadie las toma', async () => {
+  const P = await panelFalso(), p = await app(P); await p.entrar(ana); const a = p.a(), m = p.oficina.motor; a.guardar('agentes', [{ clave: 'pchat', nombre: 'Recepción', oficio: 'Atiende', tipo: 'chat', instrucciones: '' }]); let visto; m.cerebro.chatear = async (_a, yo, c) => { visto = [yo.nombre, c.sabe]; return { texto: 'Sí', falta: '' }; };
+  P.chats = { espera: 1, aprobar: 2 }; P.chat = { id: '11111111-1111-4111-8111-111111111111', clave: 'pchat', visitante: '', sabe: 'Abre a las 8', mensajes: [{ de: 'visita', texto: 'hola' }] }; await p.paso(); await espera(30); assert.equal(P.de('tomarchat').length, 0); assert.equal(p.enlace.chats, 2);
+  a.guardar('encendido', true); m.conexion = 'lista'; await p.enlace.chat(); assert.deepEqual(visto, ['Recepción', 'Abre a las 8']); assert.deepEqual(P.de('borradorchat')[0], { id: P_ID, texto: 'Sí', falta: '' }); P.chat = { id: P_ID, clave: 'nadie', sabe: '', mensajes: [] }; await p.enlace.chat(); assert.equal(P.de('soltarchat').length, 1); await p.cerrar(); P.cerrar();
+});
+const P_ID = '11111111-1111-4111-8111-111111111111';

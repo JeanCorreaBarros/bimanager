@@ -14,12 +14,12 @@ export default {
   async headers() {
     return [{ source: '/:path*', headers: [
       { key: 'X-Content-Type-Options', value: 'nosniff' },
-      { key: 'X-Frame-Options', value: 'DENY' },
       { key: 'Referrer-Policy', value: 'same-origin' },
       { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
       { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
-    ] }];
+    ] },
+    // La ventana de chat es lo único que se puede mostrar dentro de otra web; ella misma dice en cuáles.
+    { source: '/((?!chat/).*)', headers: [{ key: 'X-Frame-Options', value: 'DENY' }, { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" }] }];
   },
 };

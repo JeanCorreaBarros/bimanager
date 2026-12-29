@@ -1,0 +1,23 @@
+'use strict';
+(() => {
+  const main = document.getElementById('chat'), id = main.dataset.id, c = JSON.parse(main.dataset.config), K = 'chat:' + id, dentro = window.parent !== window, sitio = decodeURIComponent(location.hash.slice(1));
+  const h = (t, p = {}, ...x) => { const e = document.createElement(t); for (const [k, v] of Object.entries(p)) if (k.startsWith('on')) e[k] = v; else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v); e.append(...x.filter((y) => y != null && y !== false)); return e; };
+  let llave = null, ultimo = '0', ocupado = false, espera = 4000; try { llave = localStorage.getItem(K); } catch { /* sin memoria: la conversación dura lo que la página */ }
+  const n = parseInt(c.color.slice(1), 16), lum = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0); main.style.setProperty('--c', c.color); main.style.setProperty('--t', lum > 0.36 ? '#14101f' : '#ffffff');
+  const hilo = h('div', { id: 'hilo', role: 'log', 'aria-live': 'polite' }), nombre = c.pedirNombre && !llave ? h('input', { placeholder: 'Tu nombre (opcional)', 'aria-label': 'Tu nombre', maxlength: 80, autocomplete: 'given-name' }) : null, texto = h('textarea', { placeholder: 'Escribe tu mensaje', 'aria-label': 'Tu mensaje', maxlength: 1000, rows: 1 }), boton = h('button', {}, 'Enviar'), rapidas = h('div', { class: 'rapidas' }, ...c.rapidas.map((p, i) => h('button', { type: 'button', onclick: () => mandar({ rapida: i }) }, p))), nota = h('p', { class: 'aviso' });
+  const pedir = async (a, d) => { const r = await fetch('/api/chat/' + id + '/' + a, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(sitio ? { 'X-Sitio': sitio } : {}) }, body: JSON.stringify(d) }), v = await r.json(); if (!r.ok) throw Object.assign(new Error(v.error), { codigo: r.status }); return v; };
+  const burbuja = (m) => h('div', { class: 'm ' + (m.de === 'visita' ? 'visita' : '') }, m.texto);
+  function sumar(l) { for (const m of l) { if (Number(m.id) <= Number(ultimo)) continue; ultimo = m.id; hilo.insertBefore(burbuja(m), rapidas); nota.textContent = m.de === 'visita' ? 'Recibimos tu mensaje. ' + c.empresa + ' te responde aquí.' : ''; nota.className = 'aviso'; } if (l.length) hilo.scrollTop = hilo.scrollHeight; }
+  const fallo = (e) => { if (e.codigo === 410) { olvidar(); nota.textContent = e.message; } else nota.textContent = e.codigo ? e.message : 'Sin conexión. Inténtalo otra vez.'; nota.className = 'aviso mal'; hilo.scrollTop = hilo.scrollHeight; };
+  function olvidar() { llave = null; ultimo = '0'; try { localStorage.removeItem(K); } catch { /* nada */ } }
+  async function mandar(d) {
+    if (ocupado) return; ocupado = true; boton.disabled = true;
+    try { const r = await pedir('escribir', { ...d, ...(llave ? { llave } : { nombre: nombre ? nombre.value : '' }) }); if (r.llave) { llave = r.llave; try { localStorage.setItem(K, llave); } catch { /* nada */ } if (nombre) nombre.remove(); } if (d.texto) { texto.value = ''; } sumar(r.mensajes); espera = 4000; } catch (e) { fallo(e); } finally { ocupado = false; boton.disabled = false; }
+  }
+  // Pregunta cada pocos segundos mientras se ve; si nadie escribe, cada vez menos.
+  async function mirar() { if (llave && !document.hidden && !ocupado) try { const r = await pedir('leer', { llave, desde: ultimo }); if (r.mensajes.length) espera = 4000; else espera = Math.min(20000, espera * 1.15); if (!ocupado) sumar(r.mensajes); } catch (e) { if (e.codigo === 410) fallo(e); espera = 20000; } setTimeout(mirar, espera); }
+  const form = h('form', { onsubmit: (e) => { e.preventDefault(); const t = texto.value.trim(); if (t) mandar({ texto: t }); texto.focus(); } }, nombre, texto, boton); texto.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
+  hilo.append(h('div', { class: 'm' }, c.saludo), rapidas, nota); if (!c.rapidas.length) rapidas.hidden = true;
+  main.append(h('header', {}, h('div', {}, h('b', {}, c.titulo), h('small', {}, c.agente + ', asistente de ' + c.empresa)), dentro && h('button', { type: 'button', 'aria-label': 'Cerrar chat', onclick: () => window.parent.postMessage('bivoo:cerrar', '*') }, '×')), hilo, form, h('p', { class: 'pie' }, 'Un asistente con IA ayuda a redactar y una persona revisa. Guardamos esta conversación hasta 90 días para responderte. No escribas claves ni datos de pago.'));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) espera = 4000; }); mirar();
+})();

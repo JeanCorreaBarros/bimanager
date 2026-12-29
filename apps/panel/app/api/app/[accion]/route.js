@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import * as n from '../../../../lib/negocio.js';
 import { disenoApp, guardarFuncion, informes } from '../../../../lib/diseno.js';
+import { borradorChat, soltarChat, tomarChat } from '../../../../lib/chat.js';
 import { planDe, seVe } from '../../../../lib/planes.js';
 import { Aviso, huella } from '../../../../lib/seguridad.js';
 import { ipDe } from '../../../../lib/sesion.js';
@@ -18,6 +19,7 @@ const FORMAS = {
   enviada: z.object({ externo }),
   contactos: z.object({ base, lista: z.array(z.object({ huella: marca, baja: z.boolean() })).max(500) }),
   salida: z.object({ base, externo, huellas: z.array(marca).min(1).max(4), dia: z.iso.date(), limite: z.number().int().min(1).max(1000), cuenta: z.boolean() }),
+  tomarchat: z.object({}), borradorchat: z.object({ id: z.uuid(), texto: t(2000), falta: t(500).default('') }), soltarchat: z.object({ id: z.uuid() }),
   oficina: z.object({}), clientes: z.object({ buscar: t(80).default('') }), piezas: z.object({}), ordenes: z.object({}),
   ordenar: z.object({ texto: t(1000, 3) }), cancelar: z.object({ id: t(15, 1) }),
   decidir: z.object({ id: t(15, 1), aprobar: z.boolean(), asunto: t(200).default(''), cuerpo: z.string().max(5000).default(''), leido: z.object({ asunto: z.string().max(5000), cuerpo: z.string().max(6000) }).optional() }),
@@ -40,6 +42,7 @@ const HACER = {
   aprobadas: async (s) => ({ piezas: await n.aprobadas(s), rechazadas: await n.rechazadas(s), esperan: await n.esperan(s) }),
   enviada: async (s, d) => { await n.marcarEnviada(s, d.externo); },
   contactos: (s, d) => n.contactos(s, d), salida: async (s, d) => { await n.pedirSalida(s, d); },
+  tomarchat: async (s) => ({ chat: await tomarChat(s) }), borradorchat: async (s, d) => { await borradorChat(s, d); }, soltarchat: async (s, d) => { await soltarChat(s, d); },
   salir: async (s) => { await n.salirApp(s); },
 };
 // Lo que puede hacer cualquier sesión, también la del celular. Cada función revisa los permisos de la persona.

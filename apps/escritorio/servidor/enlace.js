@@ -2,7 +2,7 @@
 // Lleva al panel lo que pasa en la oficina y trae lo que las personas decidieron allí.
 // No aprueba nada por su cuenta: solo cumple la decisión de una persona, con el texto exacto que aprobó.
 const crypto = require('node:crypto'), { ErrorRegla } = require('./reglas'), { estadoPlan } = require('./plan'), { equipoDe } = require('./agentes'), ap = require('./aprobacion');
-const { consumoNuevo } = require('./consumo');
+const { Pausa } = require('./claude'), { consumoNuevo } = require('./consumo');
 const { claveContacto } = require('./reglas'), { FORMATOS } = require('./contenido'), { FUERA } = require('./herramientas');
 const corto = (v, n) => String(v ?? '').replace(/\u0000/g, '').trim().slice(0, n).trim(), MAX_TEXTO = 5000, REINTENTO = 5 * 60000;
 const ESTADO = { contactada: 'contactada', seguimiento: 'contactada', reunion: 'con_reunion', propuesta: 'con_reunion', ganada: 'ganada', perdida: 'descartada', descartada: 'descartada', excluida: 'no_contactar' };
@@ -18,7 +18,7 @@ class Enlace {
   async ciclo(latido) {
     if (this.a.leer('secundario') !== (latido.principal === false)) this.a.guardar('secundario', latido.principal === false); if (latido.plan && JSON.stringify(this.a.leer('panel:plan')) !== JSON.stringify(latido.plan)) { this.a.guardar('panel:plan', latido.plan); this.o.avisar(); } this.varios = !!latido.varios;
     const gente = JSON.stringify(latido.personas || []); if (gente !== this.gente) { this.gente = gente; this.personas = latido.personas || []; this.o.avisar(); }
-    if (latido.ordenes || !this.revisada) this.orden();
+    if (latido.ordenes || !this.revisada) this.orden(); if (latido.chats?.espera) this.chat(); if (this.chats !== (latido.chats?.aprobar || 0)) { this.chats = latido.chats?.aprobar || 0; this.o.avisar(); }
     try { await this.vestir(latido.diseno); } catch (e) { if (this.cerrado) return; if (e.bloqueada || e.vencida || e.sinRed) throw e; console.error('Oficina:', e.message); }
     if (!this.copiar || this.cerrado) return;
     try { await this.repartir(); if (this.cerrado) return; await this.traer(); if (!this.cerrado) await this.llevar(); this.aviso = ''; } catch (e) {
@@ -49,6 +49,19 @@ class Enlace {
       await this.panel.pedir('terminar', { id: orden.id, estado: hecho.fallo ? 'fallo' : 'hecha', resultado: corto(hecho.fallo || hecho.respuesta, 2000) });
       if (!this.cerrado) this.a.hacer('DELETE FROM ajuste WHERE clave=?', k); this.revisada = false;
     } catch (e) { this.revisada = false; if (!e.sinRed && !this.cerrado) console.error('Orden:', e.message); } finally { this.ordenando = false; }
+  }
+
+  // ---------- Chats de la web ----------
+  /** Con la oficina encendida, redacta lo que preguntan los visitantes. El borrador espera en el panel a que una persona lo envíe. */
+  async chat() {
+    const { a } = this, m = this.o.motor; if (this.chateando || this.cerrado || !a.leer('encendido') || a.leer('espera') || m.conexion !== 'lista') return; this.chateando = true;
+    try {
+      for (let i = 0; i < 5 && !this.cerrado && a.leer('encendido'); i++) {
+        const { chat } = await this.panel.pedir('tomarchat'); if (!chat) break; const yo = equipoDe(a).find((x) => x.id === chat.clave && x.chat); let r;
+        try { if (!yo) throw new Error('Ese agente todavía no llega a este computador.'); r = await m.cerebro.chatear(a, yo, chat); } catch (e) { if (!this.cerrado) await this.panel.pedir('soltarchat', { id: chat.id }); if (e instanceof Pausa && !a.leer('espera')) { a.guardar('espera', { motivo: e.message, hasta: e.hasta || null }); a.evento('sistema', e.message); } console.error('Chat:', e.message); break; }
+        if (this.cerrado) return; try { await this.panel.pedir('borradorchat', { id: chat.id, texto: corto(r.texto, 2000), falta: corto(r.falta, 500) }); a.evento('entrega', `${yo.nombre} dejó lista una respuesta de chat`, { agente: yo.id }); a.evento('sistema', `${yo.nombre} preparó una respuesta de chat. Revísala en el panel, en Chats`, { agente: yo.id }); } catch (e) { if (e.codigo !== 409) throw e; }
+      }
+    } catch (e) { if (!e.sinRed && !this.cerrado) console.error('Chat:', e.message); } finally { this.chateando = false; }
   }
 
   // ---------- Decisiones ----------
