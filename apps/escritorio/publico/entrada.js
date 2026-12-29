@@ -1,6 +1,13 @@
 // Lo que se ve antes de abrir la oficina: inicio de sesión, permiso para copiar datos y bloqueo.
 const caja = document.querySelector('#contenido');
 function h(tag, props = {}, ...hijos) { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'value') e.value = v; else e.setAttribute(k, v === true ? '' : v); } e.append(...hijos.flat(9).filter((x) => x != null && x !== false)); return e; }
+const TRAZOS = {
+  entrar: ['M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4', 'M10 17l5-5-5-5', 'M15 12H3'], codigo: ['M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z', 'M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2', 'M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2', 'M10 6h4M10 10h4M10 14h4M10 18h4'],
+  correo: ['M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z', 'M22 7l-9 5.7a2 2 0 0 1-2 0L2 7'], clave: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z', 'M7 11V7a5 5 0 0 1 10 0v4'],
+  ojo: ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'], raya: ['M3 3l18 18'],
+};
+function icono(...n) { const u = 'http://www.w3.org/2000/svg', s = document.createElementNS(u, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); for (const d of n.flatMap((x) => TRAZOS[x])) { const p = document.createElementNS(u, 'path'); p.setAttribute('d', d); s.append(p); } return s; }
+const campo = (nombre, dibujo, entrada, extra) => { entrada.setAttribute('aria-label', nombre); entrada.setAttribute('placeholder', nombre); return h('div', { class: 'campo' }, icono(dibujo), entrada, extra); };
 let E = null, firma = '';
 async function pedir(ruta, cuerpo) { try { const r = await fetch(ruta, cuerpo && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) }); return await r.json(); } catch { return null; } }
 /** Un botón que avisa mientras trabaja y muestra el error si algo falla. */
@@ -13,11 +20,10 @@ const cta = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const VISTAS = {
   entrar() {
     const codigo = h('input', { value: E.codigo, required: true, maxlength: 20, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters' }), correo = h('input', { type: 'email', required: true, maxlength: 200, autocomplete: 'username' }), clave = h('input', { type: 'password', id: 'clave', required: true, maxlength: 200, autocomplete: 'current-password' });
-    const ver = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { const si = clave.type === 'password'; clave.type = si ? 'text' : 'password'; ver.textContent = si ? 'Ocultar contraseña' : 'Ver contraseña'; ver.setAttribute('aria-pressed', si); clave.focus(); }, class: 'enlace' }, 'Ver contraseña');
+    const ver = h('button', { type: 'button', class: 'ojo' }), pintar = () => { const si = clave.type === 'text'; ver.setAttribute('aria-label', si ? 'Ocultar contraseña' : 'Ver contraseña'); ver.replaceChildren(icono('ojo', ...(si ? ['raya'] : []))); }; ver.onclick = () => { clave.type = clave.type === 'password' ? 'text' : 'password'; pintar(); clave.focus(); }; pintar();
     const entrar = h('button', { class: 'principal' }, 'Entrar'), enviar = hacer(entrar, '/api/entrar', () => ({ codigo: codigo.value, correo: correo.value, clave: clave.value }), 'Entrando…');
     setTimeout(() => (E.codigo ? correo : codigo).focus());
-    return [h('h2', {}, 'Iniciar sesión'), h('form', { onsubmit: (e) => { e.preventDefault(); if (!entrar.disabled) enviar(); } }, h('label', {}, 'ID de la empresa', codigo), h('label', {}, 'Correo', correo), h('div', {}, h('label', { for: 'clave' }, 'Contraseña'), clave, ver), entrar),
-      h('p', { class: 'tenue' }, 'Son los mismos datos del panel web. Si olvidaste la contraseña, cámbiala ', (() => { const b = boton('en el panel', '/api/panel', {}, 'enlace'); return b; })(), '.')];
+    return [h('span', { class: 'sello' }, icono('entrar')), h('h2', {}, 'Iniciar sesión'), h('p', {}, 'Entra con los datos que te dio tu empresa.'), h('form', { onsubmit: (e) => { e.preventDefault(); if (!entrar.disabled) enviar(); } }, campo('ID de la empresa', 'codigo', codigo), campo('Correo', 'correo', correo), campo('Contraseña', 'clave', clave, ver), boton('¿Olvidaste tu contraseña?', '/api/panel', {}, 'enlace'), entrar)];
   },
   permiso: () => [h('h2', {}, `Copiar tus datos al panel de ${E.empresa}`), h('p', {}, `Este computador ya tiene ${cta(E.hay.empresas, 'empresa', 'empresas')} y ${cta(E.hay.piezas, 'texto', 'textos')}. Si aceptas, el panel y el celular también los mostrarán.`),
     h('p', {}, h('b', {}, 'Se copia:')), h('ul', {}, ['nombre, ciudad, sector y estado de cada empresa', 'los mensajes y el contenido por aprobar', 'lo que hacen los agentes y el avance del día'].map((t) => h('li', {}, t))), h('p', {}, h('b', {}, 'Nunca se copia:'), ' tus contraseñas, tu voz, tus videos, las direcciones de contacto ni las respuestas que recibes.'),
@@ -29,7 +35,7 @@ const VISTAS = {
 };
 function poner(e, forzar) {
   if (!e?.estado) return; if (e.url) { E = e; location.replace(e.url); return; }
-  const f = JSON.stringify([e.estado, e.empresa, e.rol, e.hay]); E = e; if (f !== firma) { firma = f; caja.replaceChildren(...VISTAS[e.estado]().filter(Boolean)); alerta(e.aviso); } else if (forzar) alerta(e.aviso || { bloqueada: 'Sigue desactivado.', sin_red: 'Todavía no hay conexión con el panel.' }[e.estado]);
+  const f = JSON.stringify([e.estado, e.empresa, e.rol, e.hay]); E = e; if (f !== firma) { firma = f; document.body.classList.toggle('login', e.estado === 'entrar'); caja.replaceChildren(...VISTAS[e.estado]().filter(Boolean)); alerta(e.aviso); } else if (forzar) alerta(e.aviso || { bloqueada: 'Sigue desactivado.', sin_red: 'Todavía no hay conexión con el panel.' }[e.estado]);
 }
 const mirar = async () => { if (!document.querySelector('button:disabled')) poner(await pedir('/api/entrada')); };
 mirar(); setInterval(mirar, 3000);

@@ -26,6 +26,7 @@
   .ficha { @apply rounded-[18px] bg-lila p-4; }
   .campo { @apply w-full min-h-11 rounded-[14px] border border-[#a897cf] bg-white px-4 py-2.5 text-noche placeholder:text-gris; }
   .campo:is(select) { @apply rounded-full pr-9; }
+  .campo-entrada { @apply w-full min-h-12 rounded-[14px] border border-transparent bg-[#f0ebfb] py-2.5 pl-11.5 text-noche transition-colors placeholder:text-gris placeholder:opacity-100 hover:bg-[#e9e1fa] focus:border-marca focus:bg-white; }
   .enlace { @apply font-bold text-marca2 underline underline-offset-4; }
   .rayas { background: repeating-linear-gradient(-55deg, var(--color-marca) 0 5px, #9a5fff 5px 8px); }
 }

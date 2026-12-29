@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, BookOpen, Bot, Building2, ChartNoAxesColumn, ChevronLeft, CircleCheck, Download, Gauge, House, Layers, ImageIcon, ListTodo, LogOut, MessageCircle, Monitor, Plus, Search, SlidersHorizontal, Users } from 'lucide-react';
+import { Bell, BookOpen, Bot, Building2, Eye, EyeOff, Lock, Mail, ChartNoAxesColumn, ChevronLeft, CircleCheck, Download, Gauge, House, Layers, ImageIcon, ListTodo, LogOut, MessageCircle, Monitor, Plus, Search, SlidersHorizontal, Users } from 'lucide-react';
 const ICONOS = { inicio: House, agentes: Bot, aprobar: CircleCheck, ordenes: ListTodo, clientes: Building2, resultados: ChartNoAxesColumn, usuarios: Users, equipos: Monitor, marca: ImageIcon, opciones: SlidersHorizontal, ayuda: BookOpen, consumo: Gauge, chats: MessageCircle, descargar: Download, nueva: Plus, planes: Layers };
 const TONOS = { ok: 'bg-[#cff3dc] text-[#0b5328]', mal: 'bg-[#ffd3c9] text-[#7c1d05]', aviso: 'bg-[#ffe7ad] text-[#5c3d00]', neutro: 'bg-lila2 text-noche' };
 export const Marca = ({ tono = 'neutro', children }) => <span className={`inline-block rounded-full px-3 py-1 text-sm font-bold whitespace-nowrap ${TONOS[tono]}`}>{children}</span>;
@@ -67,7 +67,15 @@ function Hecho({ r }) {
 export const Campo = ({ etiqueta, ayuda, ...p }) => <label className="flex flex-col gap-1.5"><span className="font-bold">{etiqueta}</span><input className="campo" required {...p} />{ayuda && <span className="text-sm text-gris">{ayuda}</span>}</label>;
 export function CampoClave({ etiqueta = 'Contraseña', name = 'clave', ayuda, autoComplete = 'current-password', required = true }) {
   const [ver, poner] = useState(false), id = `c-${name}`;
-  return <div className="flex flex-col gap-1.5"><label htmlFor={id} className="font-bold">{etiqueta}</label><div className="relative"><input id={id} name={name} type={ver ? 'text' : 'password'} required={required} autoComplete={autoComplete} className="campo pr-20" /><button type="button" aria-label={ver ? 'Ocultar contraseña' : 'Ver contraseña'} onClick={() => poner(!ver)} className="absolute inset-y-0 right-0 px-4 font-bold text-marca2">{ver ? 'Ocultar' : 'Ver'}</button></div>{ayuda && <span className="text-sm text-gris">{ayuda}</span>}</div>;
+  return <div className="flex flex-col gap-1.5"><label htmlFor={id} className="font-bold">{etiqueta}</label><div className="relative"><input id={id} name={name} type={ver ? 'text' : 'password'} required={required} autoComplete={autoComplete} className="campo pr-13" /><button type="button" aria-label={ver ? 'Ocultar contraseña' : 'Ver contraseña'} onClick={() => poner(!ver)} className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-[14px] text-gris hover:text-marca2">{ver ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}</button></div>{ayuda && <span className="text-sm text-gris">{ayuda}</span>}</div>;
+}
+const DENTRO = { codigo: Building2, correo: Mail, clave: Lock };
+/** Campo de las pantallas de entrada: icono y nombre adentro. El de contraseña lleva un ojo para verla. */
+export function CampoEntrada({ etiqueta, name, icono = name, ayuda, ...mas }) {
+  const [ver, poner] = useState(false), I = DENTRO[icono], clave = icono === 'clave', Ojo = ver ? EyeOff : Eye;
+  return <div className="flex flex-col gap-1.5"><div className="relative"><I size={19} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-gris" />
+    <input name={name} required aria-label={etiqueta} placeholder={etiqueta} maxLength={200} {...mas} type={clave ? (ver ? 'text' : 'password') : mas.type || 'text'} className={`campo-entrada ${clave ? 'pr-13' : 'pr-4'}`} />
+    {clave && <button type="button" aria-label={ver ? 'Ocultar contraseña' : 'Ver contraseña'} onClick={() => poner(!ver)} className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-[14px] text-gris hover:text-marca2"><Ojo size={20} aria-hidden="true" /></button>}</div>{ayuda && <span className="px-1 text-sm text-gris">{ayuda}</span>}</div>;
 }
 /** Botón que pide confirmar antes de hacer algo delicado. */
 export function Confirmar({ boton, clase = 'boton-linea', titulo, texto, si, no = 'Cancelar', accion, children }) {

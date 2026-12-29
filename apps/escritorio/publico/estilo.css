@@ -95,10 +95,16 @@ a.boton{display:inline-block;color:inherit;text-decoration:none;border:1px solid
 .cronograma+.pie{margin-top:8px}.dias li{grid-template-columns:56px 104px minmax(0,1fr)}.dias li .enlace{text-align:left}
 
 .sesion{display:flex;align-items:center;gap:10px;min-width:0}.sesion[hidden]{display:none}.sesion span{font-weight:700;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sesion .mal{color:var(--rojo)}
-body.entrada{display:grid;grid:1fr/minmax(0,1fr);place-items:center;overflow:auto;padding:24px;background:linear-gradient(#fcfcfe,#e4dff3)}
-body.entrada main{width:min(460px,100%);min-height:auto;border-radius:12px;border:1px solid var(--linea);background:var(--papel);padding:28px 30px;display:grid;gap:18px;overflow:visible}
-body.entrada .marca{display:flex;align-items:center;gap:10px;font:500 25px Urbanist,sans-serif}.entrada .marca img{display:block}.entrada form{display:grid;gap:14px}.entrada form button.principal{padding:11px 14px}.entrada p{max-width:58ch}.entrada ul{padding-left:20px;display:grid;gap:4px}
+body.entrada{display:grid;grid:auto 1fr/minmax(0,1fr);justify-items:center;align-items:center;gap:12px;overflow:auto;padding:24px 24px 48px;background:#ddd0ff url(/cielo.webp) bottom/cover no-repeat}
+body.entrada main{width:min(460px,100%);min-height:auto;border-radius:30px;border:1px solid #fff;background:linear-gradient(#e7dcff,#fbf9ff 38%,#fff);box-shadow:0 24px 60px rgb(84 46 178/.18);padding:32px 34px;display:grid;gap:18px;overflow:visible}
+body.entrada .marca{justify-self:start;background:#fff;border-radius:99px;padding:11px 20px}.entrada .marca img{display:block}.entrada form{display:grid;gap:14px}.entrada form button.principal{padding:11px 14px}.entrada p{max-width:58ch}.entrada ul{padding-left:20px;display:grid;gap:4px}
 .entrada #contenido{display:grid;gap:14px}
+.login main{width:min(410px,100%)}.login h2,.login #contenido>p{text-align:center}.login #contenido>p{margin-top:-8px;color:var(--suave)}.login form{gap:11px;margin-top:6px}
+.entrada svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sello{justify-self:center;display:grid;place-items:center;width:60px;height:60px;border-radius:19px;background:#fff;color:var(--azul);box-shadow:0 8px 20px rgb(94 52 190/.18)}.sello svg{width:26px;height:26px}
+.entrada .campo{position:relative;color:var(--suave)}.entrada .campo>svg{position:absolute;left:15px;top:14px;pointer-events:none}.entrada .campo input{min-height:48px;padding:10px 48px 10px 46px;border-color:transparent;border-radius:14px;background:#f0ebfb;color:var(--noche)}.entrada .campo input::placeholder{color:var(--suave);opacity:1}.entrada .campo input:focus{border-color:var(--azul);background:#fff}
+.entrada .campo .ojo{position:absolute;inset:0 0 0 auto;width:48px;padding:0;border:0;background:none;display:grid;place-items:center;color:var(--suave)}.entrada .campo .ojo:hover{color:var(--azul)}
+.login form .enlace{justify-self:end;font-size:14px;text-decoration:none;padding:4px 0}.login form .enlace:hover{text-decoration:underline;background:none}.login form button.principal{min-height:48px;border-radius:99px;border:0}
 .escena .invita,.espera{box-shadow:0 10px 34px rgb(60 45 110/.18)}
 .personas{margin-top:18px;padding-top:14px;border-top:1px solid var(--linea)}.personas ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}.personas li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:center}.personas i{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#e9e6f1;font-style:normal;font-weight:700}.personas .activa i{background:#d7f0df;color:#1d5c36;box-shadow:0 0 0 2px #2f7d4f}.personas small{display:block;color:var(--suave)}
 

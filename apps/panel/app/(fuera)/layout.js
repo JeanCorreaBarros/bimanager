@@ -1,11 +1,7 @@
-/** Pantallas para quien todavía no ha entrado: el equipo a un lado y el formulario al otro. */
+/** Pantallas para quien todavía no ha entrado: una tarjeta sobre un cielo suave. */
 export default function L({ children }) {
-  return <div className="grid min-h-screen bg-white lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-    <aside className="relative flex flex-col overflow-hidden bg-[#e9deff] px-6 pt-6 sm:px-10 lg:m-4 lg:rounded-[36px] lg:px-12 lg:pt-12">
-      <img src="/logo.png" alt="Bi-voo" className="h-7 w-auto self-start lg:h-8" />
-      <p className="mt-6 max-w-[15ch] text-[32px] leading-[1.06] text-balance sm:text-[40px] lg:mt-[7vh] lg:text-[clamp(44px,4.4vw,68px)]">Tu equipo de agentes, bajo tu control</p>
-      <p className="mt-5 hidden max-w-[36ch] text-lg text-balance text-[#4a4163] lg:block">Da órdenes, mira qué hacen y aprueba lo que sale.</p>
-      <img src="/equipo.webp" alt="" width="1500" height="820" className="mx-auto mt-4 -mb-[13%] h-auto w-full max-w-[420px] lg:mt-auto lg:-mb-[7%] lg:max-w-none" />
-    </aside>
-    <main className="flex w-full flex-col justify-center gap-6 px-5 py-9 sm:px-10 lg:px-14"><div className="mx-auto flex w-full max-w-[420px] flex-col gap-6">{children}</div></main></div>;
+  return <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#ddd0ff] bg-[url(/cielo.webp)] bg-cover bg-bottom px-4 pb-10 sm:px-8">
+    <svg aria-hidden="true" viewBox="0 0 1200 600" className="absolute bottom-0 left-1/2 -z-10 w-[1200px] max-w-none -translate-x-1/2" fill="none" stroke="#fff"><circle cx="600" cy="600" r="560" strokeOpacity=".75" /><circle cx="600" cy="600" r="450" strokeOpacity=".5" /><circle cx="600" cy="600" r="345" strokeOpacity=".35" /></svg>
+    <header className="flex py-5 sm:py-7"><span className="rounded-full bg-white px-5 py-3"><img src="/logo.png" alt="Bi-voo" className="h-7 w-auto" /></span></header>
+    <main className="flex flex-1 items-center justify-center sm:pb-16">{children}</main></div>;
 }

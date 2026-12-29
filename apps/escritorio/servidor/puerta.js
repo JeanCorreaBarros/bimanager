@@ -4,7 +4,7 @@
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), os = require('node:os');
 const { Panel } = require('./panel'), { Enlace } = require('./enlace');
 const PUBLICO = path.join(__dirname, '..', 'publico'), CADA = 20000, MARGEN_RELOJ = 10 * 60000;
-const ARCHIVOS = { '/': ['entrada.html', 'text/html; charset=utf-8'], '/entrada.js': ['entrada.js', 'text/javascript; charset=utf-8'], '/estilo.css': ['estilo.css', 'text/css; charset=utf-8'], '/logo.png': ['logo.png', 'image/png'] };
+const ARCHIVOS = { '/': ['entrada.html', 'text/html; charset=utf-8'], '/entrada.js': ['entrada.js', 'text/javascript; charset=utf-8'], '/estilo.css': ['estilo.css', 'text/css; charset=utf-8'], '/logo.png': ['logo.png', 'image/png'], '/cielo.webp': ['cielo.webp', 'image/webp'] };
 const SEGURIDAD = { 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' };
 
 /** Cuántos datos hay ya en este computador, sin cambiarlos. */
