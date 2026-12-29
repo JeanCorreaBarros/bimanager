@@ -217,6 +217,37 @@ export async function enlaceUsuario(yo, id) {
   if (!u) throw new Aviso('No existe.', 404); if (u.maestro && u.id !== yo.id) throw new Aviso('No tienes permiso.', 403);
   return { ...u, empresa: yo.empresa, codigo: yo.codigo, llave: await tx(async (x) => { await anotar(x, yo.empresa_id, yo.nombre, `Creó un enlace nuevo para ${u.nombre}`); return invitar(x, u.id); }) };
 }
+/** Pide la contraseña de hoy antes de cambiar con qué se entra. */
+async function confirmarClave(yo, clave) {
+  await contar(`clave:${yo.id}`, 8, 15); const u = await uno('SELECT clave FROM usuario WHERE id=$1', [yo.id]);
+  if (!(await comprobarClave(clave || '', u?.clave))) throw new Aviso('La contraseña actual no es correcta.'); await q('DELETE FROM intento WHERE clave=$1', [huella(`clave:${yo.id}`)]);
+}
+const sinRepetir = (e) => { throw e.code === '23505' ? new Aviso('Ese correo ya tiene usuario en tu empresa.') : e; };
+/** Cada persona cambia su nombre y su correo, no su tipo. */
+export async function guardarMiPerfil(yo, d) {
+  if (!yo) throw new Aviso('No tienes permiso.', 403); const n = texto(d.nombre, 'tu nombre'), c = correoValido(d.correo); if (c !== yo.correo) await confirmarClave(yo, d.actual);
+  return tx(async (x) => {
+    await x('UPDATE usuario SET nombre=$2,correo=$3 WHERE id=$1', [yo.id, n, c]); if (c !== yo.correo) await x('DELETE FROM invitacion WHERE usuario_id=$1', [yo.id]);
+    if (n !== yo.nombre || c !== yo.correo) await anotar(x, yo.empresa_id, n, 'Cambió sus datos');
+  }).catch(sinRepetir);
+}
+/** Cierra las demás sesiones, también las de la app. sesion: la que está usando ahora. */
+export async function cambiarClave(yo, actual, nueva, sesion) {
+  if (!yo) throw new Aviso('No tienes permiso.', 403); revisarClave(nueva); await confirmarClave(yo, actual); const c = await cifrarClave(nueva);
+  await tx(async (x) => { await x('UPDATE usuario SET clave=$2 WHERE id=$1', [yo.id, c]); await x('DELETE FROM sesion WHERE usuario_id=$1 AND huella<>$2', [yo.id, huella(sesion || '')]); await x('DELETE FROM invitacion WHERE usuario_id=$1', [yo.id]); await anotar(x, yo.empresa_id, yo.nombre, 'Cambió su contraseña'); });
+}
+/** Quien dirige cambia los datos y el tipo de los demás. Los suyos, en su perfil: así siempre queda alguien que dirige. */
+export async function editarUsuario(yo, id, d) {
+  exigir(yo, 'administrar'); if (id === yo.id) throw new Aviso('Tus datos se cambian en Mi perfil.'); const n = texto(d.nombre, 'el nombre'), c = correoValido(d.correo); if (!Object.hasOwn(ROLES, d.rol)) throw new Aviso('Elige el tipo de usuario.');
+  return tx(async (x) => {
+    await x('SELECT id FROM empresa WHERE id=$1 FOR UPDATE', [yo.empresa_id]); if ((await x('SELECT rol FROM usuario WHERE id=$1', [yo.id]))[0]?.rol !== 'dueno') throw new Aviso('Tu tipo de usuario no permite hacer esto.', 403);
+    const [u] = await x('SELECT id,nombre,correo,rol,maestro FROM usuario WHERE id=$1 AND empresa_id=$2 FOR UPDATE', [uuid(id), yo.empresa_id]);
+    if (!u) throw new Aviso('No existe.', 404); if (u.maestro) throw new Aviso('No se puede cambiar a esa persona.', 403);
+    await x('UPDATE usuario SET nombre=$2,correo=$3,rol=$4 WHERE id=$1', [u.id, n, c, d.rol]); if (c !== u.correo) await x('DELETE FROM invitacion WHERE usuario_id=$1', [u.id]);
+    if (d.rol === 'ver') for (const k of await x('SELECT id FROM equipo WHERE usuario_id=$1 AND trabaja', [u.id])) await soltar(x, k.id);
+    const que = [n !== u.nombre && 'el nombre', c !== u.correo && 'el correo', d.rol !== u.rol && `el tipo a ${ROLES[d.rol]}`].filter(Boolean); if (que.length) await anotar(x, yo.empresa_id, yo.nombre, `Cambió ${que.join(', ')} de ${n}`);
+  }).catch(sinRepetir);
+}
 export async function quitarUsuario(yo, id) {
   exigir(yo, 'administrar'); if (id === yo.id) throw new Aviso('No puedes quitarte a ti mismo.');
   return tx(async (x) => {

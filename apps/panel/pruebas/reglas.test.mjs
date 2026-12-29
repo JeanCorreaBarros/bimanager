@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 process.env.PANEL_PRUEBA = '1'; delete process.env.DATABASE_URL; if (process.env.PRUEBA_PG) { process.env.DATABASE_URL = process.env.PRUEBA_PG; delete process.env.PANEL_PRUEBA; }
-process.env.CODIGO_INICIAL = 'codigo-inicial-de-prueba';
+process.env.CODIGO_INICIAL = 'codigo-inicial-de-prueba'; process.env.CLAVE_SECRETA ||= 'solo-para-pruebas-'.repeat(3);
 const { Aviso } = await import('../lib/seguridad.js');
 const n = await import('../lib/negocio.js'), { q, uno, base } = await import('../lib/db.js'), { huella } = await import('../lib/seguridad.js');
 const C = 'clave-de-pruebas', ip = '1', falla = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); return true; });
@@ -36,6 +36,16 @@ test('cada tipo de usuario hace solo lo suyo', async () => {
   await falla(n.ordenar(ver, 'Buscar'), /no permite/); await falla(n.invitarUsuario(equipo, {}), /no permite/); await falla(n.equipos(null), /no permite/);
   await falla(n.quitarUsuario(dueno, dueno.id), /ti mismo/); await falla(n.quitarUsuario(otra, equipo.id), /No existe/); await falla(n.enlaceUsuario(otra, ver.id), /No existe/);
   await falla(n.invitarUsuario(dueno, { nombre: 'x', correo: 'v@ejemplo.com', rol: 'ver' }), /ya tiene usuario/);
+});
+test('cada persona edita su perfil y quien dirige edita el de los demás', async () => {
+  const M = maestro, D = { nombre: 'Vera', correo: 'vera@ejemplo.com', rol: 'equipo' }, alta = async (correo) => { await n.crearClave((await n.invitarUsuario(M, { nombre: 'Tmp', correo, rol: 'equipo' })).llave, C); return yo(M.codigo, correo); }, t = await alta('t@ejemplo.com');
+  await falla(n.editarUsuario(equipo, ver.id, D), /no permite/); await falla(n.editarUsuario(otra, t.id, D), /No existe/); await falla(n.editarUsuario(M, M.id, D), /Mi perfil/); await falla(n.editarUsuario(M, t.id, { ...D, rol: 'maestro' }), /tipo/); await falla(n.editarUsuario(M, t.id, { ...D, correo: 'yo@ejemplo.com' }), /ya tiene usuario/);
+  const j = await alta('j@ejemplo.com'); await n.editarUsuario(M, j.id, { nombre: 'J', correo: 'j@ejemplo.com', rol: 'dueno' }); const jefa = await yo(M.codigo, 'j@ejemplo.com'); await falla(n.editarUsuario(jefa, M.id, D), /No se puede cambiar/); await n.quitarUsuario(M, j.id); await falla(n.editarUsuario(jefa, t.id, D), /no permite/);
+  const enlace = (await n.enlaceUsuario(M, t.id)).llave, pc = await entrar(M.codigo, 'pct', 't@ejemplo.com'); assert.equal(pc.trabaja, true); await n.editarUsuario(M, t.id, { ...D, rol: 'ver' }); const v2 = await yo(M.codigo, D.correo); assert.deepEqual([v2.nombre, v2.rol], ['Vera', 'ver']); await falla(n.deApp(pc.llave, true), /solo consulta/); await falla(n.crearClave(enlace, C), /venció/, 'el enlace del correo anterior ya no sirve'); await falla(yo(M.codigo, 't@ejemplo.com'), /no coinciden/);
+  await n.guardarMiPerfil(v2, { nombre: 'Vera M', correo: D.correo, rol: 'dueno' }); assert.deepEqual([(await yo(M.codigo, D.correo)).nombre, (await yo(M.codigo, D.correo)).rol], ['Vera M', 'ver']); await falla(n.guardarMiPerfil(v2, { nombre: 'V', correo: 'v2@ejemplo.com' }), /actual no es/); await falla(n.guardarMiPerfil(v2, { nombre: 'V', correo: 'yo@ejemplo.com', actual: C }), /ya tiene usuario/); await n.guardarMiPerfil(v2, { nombre: 'Vera', correo: 'v2@ejemplo.com', actual: C });
+  const a = (await n.entrarWeb({ codigo: M.codigo, correo: 'v2@ejemplo.com', clave: C, ip })).llave, b = (await n.entrarWeb({ codigo: M.codigo, correo: 'v2@ejemplo.com', clave: C, ip })).llave, u = await n.deSesion(a), N = 'otra-clave-larga'; await falla(n.cambiarClave(u, 'mala', N, a), /actual no es/); await falla(n.cambiarClave(u, C, 'corta', a), /al menos 10/); await n.cambiarClave(u, C, N, a);
+  assert.ok(await n.deSesion(a)); assert.equal(await n.deSesion(b), null, 'se cierran las otras'); await falla(n.entrarWeb({ codigo: M.codigo, correo: 'v2@ejemplo.com', clave: C, ip }), /no coinciden/); assert.ok(await n.entrarWeb({ codigo: M.codigo, correo: 'v2@ejemplo.com', clave: N, ip }));
+  await n.quitarUsuario(M, u.id); await q("DELETE FROM equipo WHERE nombre='PC pct'"); await q('DELETE FROM intento');
 });
 test('la entrada no revela cuentas y frena los intentos', async () => {
   await falla(n.entrarWeb({ codigo: A, correo: 'nadie@ejemplo.com', clave: 'x', ip }), /no coinciden/); await falla(n.entrarWeb({ codigo: B, correo: 'v@ejemplo.com', clave: C, ip }), /no coinciden/);

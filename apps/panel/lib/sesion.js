@@ -5,7 +5,8 @@ import * as n from './negocio.js';
 import { Aviso } from './seguridad.js';
 const segura = () => process.env.NODE_ENV === 'production' && process.env.PANEL_PRUEBA !== '1';
 export const nombreCookie = () => (segura() ? '__Host-panel' : 'panel');
-export const quien = cache(async () => n.deSesion((await cookies()).get(nombreCookie())?.value));
+export const llaveWeb = async () => (await cookies()).get(nombreCookie())?.value;
+export const quien = cache(async () => n.deSesion(await llaveWeb()));
 export async function guardarSesion(llave, dias) { (await cookies()).set(nombreCookie(), llave, { httpOnly: true, secure: segura(), sameSite: 'lax', path: '/', maxAge: dias * 86400 }); }
 /** La última dirección de la lista la escribe el proxy de EasyPanel; las anteriores las puede inventar el visitante. */
 export const ipDe = (h) => (h.get('x-forwarded-for') || '').split(',').pop().trim() || 'local';

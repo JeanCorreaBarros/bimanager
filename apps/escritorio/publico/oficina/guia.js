@@ -65,7 +65,7 @@ export function guia({ en, empresa = '', codigo = '', rol = '', plan = null, age
     ] },
     { titulo: 'Seguridad y problemas', temas: [
       reglas,
-      plan && T('perfil', 'Tu perfil y cerrar sesión', 'Pulsa tu nombre, arriba a la derecha. Ahí ves tus datos y cierras la sesión.'),
+      plan && T('perfil', 'Tu perfil y cerrar sesión', 'Pulsa tu nombre, arriba a la derecha. Ahí ves tus datos y cierras la sesión. Los datos se cambian en la web de tu empresa, en Mi perfil.'),
       T('internet', 'Si se corta el internet o se apaga el computador', 'El trabajo queda guardado y sigue donde iba. Un envío cortado a la mitad no se repite: queda en duda para que tú decidas.'),
       plan && T('consulta', 'La app dice «solo consulta»', 'Este computador no está entre los que trabajan. Puedes mirar todo, pero aquí no trabajan los agentes. Quien dirige la empresa puede cambiarlo.'),
       T('claude', 'Si los agentes se detienen', 'Suele ser porque Claude llegó a su límite o perdió la sesión. La app dice el motivo arriba y sigue sola cuando se puede.', { va: { app: 'ajustes' } }),
@@ -97,7 +97,8 @@ export function guia({ en, empresa = '', codigo = '', rol = '', plan = null, age
       T('opciones', 'Sector y opciones de las apps', 'Elige tu sector y qué quieres lograr, y se encienden las opciones que sirven. Después cambias cada una. También te recomienda agentes listos para tu sector.', { pasos: dirige ? ['«Activa» apaga la función de verdad: los agentes dejan de hacerla.', '«En el computador» y «En el celular» solo ocultan la pantalla; el trabajo sigue.'] : [jefe], va: dirige ? { panel: '/opciones' } : {} }),
       T('metas', 'Metas del plan del día', 'En Opciones de las apps decides si cada computador pone sus metas o si son las mismas para toda la empresa.', { k: 'plan', va: dirige ? { panel: '/opciones' } : {} }),
       T('equipos', 'Computadores', pl.equipos > 1 ? `Tu plan permite ${pl.equipos} y hoy trabajan ${pl.trabajan}. Los demás solo consultan. Comparten clientes, bajas y el límite diario, así que no le escriben dos veces a la misma empresa.` : 'Tu plan permite uno. Si eliges otro, reemplaza al anterior, que queda en solo consulta.', { va: { panel: '/equipos' } }),
-      T('usuarios', 'Usuarios y permisos', ['Dirige: puede todo, también cambiar agentes y opciones.', 'Equipo: da órdenes y aprueba.', 'Solo ver: mira, sin cambiar nada.'], { va: { panel: '/usuarios' } }),
+      T('miperfil', 'Tu perfil', 'Pulsa tus iniciales, arriba a la derecha, y entra a Mi perfil. Ahí cambias tu nombre, tu correo y tu contraseña.', { va: { panel: '/perfil' } }),
+      T('usuarios', 'Usuarios y permisos', ['Dirige: puede todo, también cambiar agentes y opciones.', 'Equipo: da órdenes y aprueba.', 'Solo ver: mira, sin cambiar nada.', 'Quien dirige elige a una persona de la lista y cambia su nombre, su correo o su tipo.'], { va: { panel: '/usuarios' } }),
       T('oficina', 'Diseñar la oficina', 'Elige un diseño listo o arma los pisos, salas y puestos como en tu empresa.', { k: 'oficina', va: { panel: '/agentes/oficina' } }),
       T('logo', 'Tu logo', 'Sale en el panel, en la app y en la pared de la oficina.', { k: 'logo', va: dirige ? { panel: '/marca' } : {} }),
       T('movil', 'El panel en el celular', 'El panel funciona en el navegador del celular. La app móvil todavía no está lista.', { k: 'movil' }),

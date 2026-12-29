@@ -1,7 +1,9 @@
 // Fichas oscuras que se abren a la derecha de cada lista.
 import { huella } from '../lib/seguridad.js';
-import { cancelarOrden, decidir, desconectar, enlaceUsuario, ponerATrabajar, ponerEnConsulta, quitarUsuario } from './acciones';
-import { Confirmar, Formulario, Iniciales, Marca } from './cliente';
+import { cancelarOrden, decidir, desconectar, editarUsuario, enlaceUsuario, ponerATrabajar, ponerEnConsulta, quitarUsuario } from './acciones';
+import Link from 'next/link';
+import { ROLES } from '../lib/permisos.js';
+import { Campo, Confirmar, Formulario, Iniciales, Marca } from './cliente';
 import { Dato, E_ORDEN, E_PIEZA, ESTADOS, hace } from './ui';
 const Titulo = ({ t, sub, marca, de }) => <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-4">{de && <Iniciales de={de} grande />}<div className="min-w-0"><h3 className="text-2xl leading-tight font-normal break-words sm:text-[28px]">{t}</h3>{sub && <p className="mt-1 text-gris">{sub}</p>}</div></div>{marca && <Marca tono={marca[1]}>{marca[0]}</Marca>}</div>;
 export function DePieza({ p, manda }) {
@@ -34,7 +36,8 @@ export const Personas = ({ l, yo, roles }) => <ul className="grid gap-3 sm:grid-
 export function DeUsuario({ u, yo, manda, rol }) {
   const id = <input type="hidden" name="id" value={u.id} />;
   return <><Titulo de={u.nombre} t={u.nombre} sub={u.correo} marca={F_USUARIO(u)} /><dl className="grid gap-3 sm:grid-cols-2"><Dato titulo="Tipo">{rol}</Dato><Dato titulo="Última señal">{u.donde.length ? 'Ahora' : hace(u.visto || u.ultima_entrada)}</Dato></dl>
-    {manda && u.id !== yo.id && !u.maestro && <div className="mt-5 flex flex-col gap-3"><Formulario accion={enlaceUsuario} boton="Crear enlace para su contraseña" clase="boton-claro">{id}</Formulario><div><Confirmar boton="Quitar acceso" titulo={`¿Quitar a ${u.nombre}?`} texto="Se cierra su sesión en el panel y en la app. Lo que hizo queda anotado." si="Quitar acceso" accion={quitarUsuario}>{id}</Confirmar></div></div>}</>;
+    {u.id === yo.id && <p className="mt-5"><Link className="boton" href={`/e/${yo.codigo}/perfil`}>Editar mi perfil</Link></p>}
+    {manda && u.id !== yo.id && !u.maestro && <div className="mt-5 flex flex-col gap-3"><h4 className="text-lg">Editar datos</h4><Formulario key={u.nombre + u.correo + u.rol} accion={editarUsuario} boton="Guardar cambios" conserva>{id}<Campo etiqueta="Nombre" name="nombre" maxLength={120} autoComplete="off" defaultValue={u.nombre} /><Campo etiqueta="Correo" name="correo" type="email" autoComplete="off" defaultValue={u.correo} ayuda="Con este correo entra al panel y a la app." /><label className="flex flex-col gap-1.5"><span className="font-bold">Tipo</span><select className="campo" name="rol" defaultValue={u.rol}>{Object.entries(ROLES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label></Formulario><hr className="my-2 border-linea" /><Formulario accion={enlaceUsuario} boton="Crear enlace para su contraseña" clase="boton-claro">{id}</Formulario><div><Confirmar boton="Quitar acceso" titulo={`¿Quitar a ${u.nombre}?`} texto="Se cierra su sesión en el panel y en la app. Lo que hizo queda anotado." si="Quitar acceso" accion={quitarUsuario}>{id}</Confirmar></div></div>}</>;
 }
 export function DeEquipo({ k, manda, reemplaza }) {
   const id = <input type="hidden" name="id" value={k.id} />;

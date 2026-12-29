@@ -9,7 +9,7 @@ import * as doc from '../lib/documentos.js';
 import * as fl from '../lib/flujo.js';
 import * as tr from '../lib/trabajo.js';
 import { OPCIONES } from '../lib/opciones.js';
-import { guardarSesion, intentar, ip, quien } from '../lib/sesion.js';
+import { guardarSesion, intentar, ip, llaveWeb, quien } from '../lib/sesion.js';
 import { enviarEnlace, hayCorreo, resultado } from '../lib/correo.js';
 import { Aviso } from '../lib/seguridad.js';
 const v = (f, k) => { const x = f.get(k); return typeof x === 'string' ? x : ''; };
@@ -67,6 +67,9 @@ export const borrarConversacion = async (a, f) => enEmpresa((u, f) => ch.borrarC
 export const quitarAgente = async (a, f) => enEmpresa(async (u, f) => { await d.quitarAgente(u, v(f, 'clave')); revalidatePath(`/e/${u.codigo}`, 'layout'); redirect(`/e/${u.codigo}/agentes`); })(a, f);
 export const invitar = async (a, f) => enEmpresa(async (u, f) => resultado(await n.invitarUsuario(u, { nombre: v(f, 'nombre'), correo: v(f, 'correo'), rol: v(f, 'rol') }), { ok: 'Usuario creado.' }))(a, f);
 export const enlaceUsuario = async (a, f) => enEmpresa(async (u, f) => resultado(await n.enlaceUsuario(u, v(f, 'id')), { ok: 'Enlace nuevo creado.' }))(a, f);
+export const editarUsuario = async (a, f) => enEmpresa(async (u, f) => { await n.editarUsuario(u, v(f, 'id'), { nombre: v(f, 'nombre'), correo: v(f, 'correo'), rol: v(f, 'rol') }); return { ok: 'Cambios guardados.' }; })(a, f);
+export const guardarMiPerfil = async (a, f) => enEmpresa(async (u, f) => { await n.guardarMiPerfil(u, { nombre: v(f, 'nombre'), correo: v(f, 'correo'), actual: v(f, 'actual') }); return { ok: 'Tus datos quedaron guardados.' }; })(a, f);
+export const cambiarClave = async (_, f) => intentar(async () => { mismas(f); await n.cambiarClave(await yo(), v(f, 'actual2'), v(f, 'clave'), await llaveWeb()); return { ok: 'Contraseña cambiada.' }; });
 export const quitarUsuario = async (a, f) => enEmpresa((u, f) => n.quitarUsuario(u, v(f, 'id')))(a, f);
 export const ponerATrabajar = async (a, f) => enEmpresa((u, f) => n.ponerATrabajar(u, v(f, 'id')))(a, f);
 export const ponerEnConsulta = async (a, f) => enEmpresa((u, f) => n.ponerEnConsulta(u, v(f, 'id')))(a, f);
