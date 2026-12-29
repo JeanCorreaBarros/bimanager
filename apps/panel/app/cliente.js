@@ -65,9 +65,9 @@ function Hecho({ r }) {
     {r.enlace && <><label className="flex flex-col gap-1 text-sm font-bold">Enlace de invitación<input readOnly value={r.enlace} onFocus={(e) => e.target.select()} className="min-h-11 w-full rounded-[14px] bg-white px-4 text-base font-medium" /></label><div><Copiar texto={r.enlace} clase="boton-claro">Copiar enlace</Copiar></div></>}</div>;
 }
 export const Campo = ({ etiqueta, ayuda, ...p }) => <label className="flex flex-col gap-1.5"><span className="font-bold">{etiqueta}</span><input className="campo" required {...p} />{ayuda && <span className="text-sm text-gris">{ayuda}</span>}</label>;
-export function CampoClave({ etiqueta = 'Contraseña', name = 'clave', ayuda, autoComplete = 'current-password' }) {
+export function CampoClave({ etiqueta = 'Contraseña', name = 'clave', ayuda, autoComplete = 'current-password', required = true }) {
   const [ver, poner] = useState(false), id = `c-${name}`;
-  return <div className="flex flex-col gap-1.5"><label htmlFor={id} className="font-bold">{etiqueta}</label><div className="relative"><input id={id} name={name} type={ver ? 'text' : 'password'} required autoComplete={autoComplete} className="campo pr-20" /><button type="button" aria-label={ver ? 'Ocultar contraseña' : 'Ver contraseña'} onClick={() => poner(!ver)} className="absolute inset-y-0 right-0 px-4 font-bold text-marca2">{ver ? 'Ocultar' : 'Ver'}</button></div>{ayuda && <span className="text-sm text-gris">{ayuda}</span>}</div>;
+  return <div className="flex flex-col gap-1.5"><label htmlFor={id} className="font-bold">{etiqueta}</label><div className="relative"><input id={id} name={name} type={ver ? 'text' : 'password'} required={required} autoComplete={autoComplete} className="campo pr-20" /><button type="button" aria-label={ver ? 'Ocultar contraseña' : 'Ver contraseña'} onClick={() => poner(!ver)} className="absolute inset-y-0 right-0 px-4 font-bold text-marca2">{ver ? 'Ocultar' : 'Ver'}</button></div>{ayuda && <span className="text-sm text-gris">{ayuda}</span>}</div>;
 }
 /** Botón que pide confirmar antes de hacer algo delicado. */
 export function Confirmar({ boton, clase = 'boton-linea', titulo, texto, si, no = 'Cancelar', accion, children }) {

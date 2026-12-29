@@ -1,6 +1,6 @@
 'use strict';
 // Mueve el navegador de los agentes. Vive dentro de la ventana de la app, con sesión propia: no ve tu Chrome ni tus claves guardadas.
-const { Menu, WebContentsView, ipcMain, nativeImage, session } = require('electron'), path = require('node:path');
+const { clipboard, Menu, WebContentsView, ipcMain, nativeImage, session } = require('electron'), path = require('node:path');
 module.exports = function crear(ventana) {
   let vista = null, limite = null, grabando = false, n = 0; const espera = new Map(), yo = {};
   const mio = (e) => vista && e.sender === vista.webContents && e.senderFrame === vista.webContents.mainFrame;
@@ -48,6 +48,7 @@ module.exports = function crear(ventana) {
     },
     async leer(o) { for (let i = 0; ; i++) try { const r = await pedir('leer', o); if (r) return r; throw new Error('La página no se pudo leer.'); } catch (e) { if (i > 1) throw e; await quieta(); } },
     async hacer(d) { let r; try { r = await pedir('hacer', d); } catch { r = 'hecho'; } await quieta(); return r; }, // si el clic cambió de página, no alcanza a responder
+    copiarImagen(ruta) { const i = nativeImage.createFromPath(ruta); if (i.isEmpty()) return false; clipboard.writeImage(i); return true; },
     grabar(si) { grabando = si; if (vista) pedir('grabar', si).catch(() => {}); },
     /** Con un selector, solo esa parte de la página. Si no está a la vista devuelve 'falta': nunca se toma la pantalla entera en su lugar. */
     async foto(parte) {

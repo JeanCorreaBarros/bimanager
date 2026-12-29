@@ -78,3 +78,14 @@ test('al enseñar también quedan la carpeta, la imagen y el adjunto', async () 
   n.terminarGrabacion(); assert.deepEqual(n.grabando.pasos.map((x) => [x.tipo, x.nombre]), [['ir', E], ['carpeta', 'Logos'], ['guardar', 'Logos/Bi-voo.png'], ['ir', 'https://correo.example.com/'], ['adjuntar', 'Logos']]); assert.equal(d.destino, null);
   await n.ensenar({ agente: 'p1', nombre: 'Otra', url: E }); assert.throws(() => n.crearCarpeta('x'), /permiso de carpeta/);
 });
+test('se enseña empezando en el computador y pasando al navegador, como una sola ruta', async () => {
+  const c = fs.mkdtempSync(path.join(os.tmpdir(), 'bivoo-carpeta-')), d = falso({}); Object.assign(d, { vigilar: async () => {}, alElegir: () => {} }); const n = new Navegador({ driver: d, base: () => c }); fs.mkdirSync(path.join(c, 'Clientes'));
+  await assert.rejects(n.ensenar({ agente: 'p1', nombre: 'Sin permiso' }), /permiso de carpeta/); await n.ensenar({ agente: 'p1', nombre: 'Ficha de cliente', conCarpeta: true }); assert.deepEqual(n.grabando.pasos, []); assert.deepEqual(n.verCarpeta('').carpetas, ['Clientes']);
+  assert.equal(n.crearCarpeta('Ana', 'Clientes'), 'Clientes/Ana'); assert.throws(() => n.crearCarpeta('Ana', 'Clientes'), /ya existe/); await n.abrir(E); assert.equal(path.relative(c, d.destino('Informe.pdf')), path.join('Clientes', 'Ana', 'Informe.pdf')); fs.writeFileSync(d.destino('Informe.pdf'), 'x'); d.alBajar(path.join(c, 'Clientes', 'Ana', 'Informe.pdf'));
+  n.crearDocumento({ nombre: 'notas', texto: 'hola', dentro: 'Clientes/Ana' }); assert.deepEqual(n.verCarpeta('Clientes/Ana').archivos, ['Informe.pdf', 'notas.txt']); n.abrirDocumento('Clientes/Ana/notas.txt'); fs.writeFileSync(path.join(c, 'x.exe'), ''); assert.throws(() => n.abrirDocumento('x.exe'), /no se abre/); for (const x of ['../', '..', 'C:/', '/etc']) assert.throws(() => n.verCarpeta(x), undefined, x);
+  assert.deepEqual(n.grabando.pasos.map((x) => [x.tipo, x.nombre]), [['carpeta', 'Clientes/Ana'], ['ir', E], ['guardar', 'Clientes/Ana/Informe.pdf'], ['documento', 'Clientes/Ana/notas.txt'], ['leer', 'Clientes/Ana/notas.txt']]); n.olvidarGrabacion(); n.crearCarpeta('Libre'); assert.equal(n.grabando, null);
+});
+test('el agente crea y lee documentos solo en su carpeta', async () => {
+  const c = fs.mkdtempSync(path.join(os.tmpdir(), 'bivoo-carpeta-')), g = guion({ accion: 'crear_documento', texto: 'Clientes/a.txt\nHola Ana' }, { accion: 'leer_documento', texto: 'Clientes/a.txt' }, { accion: 'leer_documento', texto: '../../x.txt' }); await new Navegador({ driver: falso({}) }).trabajar({ ...base, base: c, pensar: g });
+  assert.equal(fs.readFileSync(path.join(c, 'Clientes', 'a.txt'), 'utf8'), 'Hola Ana'); const h = g.vistos.at(-1).datos.hechos; assert.equal(h[1].contenido, 'Hola Ana'); assert.match(h[2].salio, /no es válido/);
+});

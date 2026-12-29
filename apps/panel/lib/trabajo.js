@@ -12,8 +12,8 @@ const MAL = { empresasPorDia: 'Las empresas por día van de 0 a 15.', mensajesPo
 /** La llave que cifra las claves de IA sale de CLAVE_SECRETA, que nunca está en la base: una copia robada de la base no las revela. */
 const secreto = () => { const s = process.env.CLAVE_SECRETA || (esPrueba() ? 'solo-para-la-base-de-prueba-local-1234' : ''); return s.length >= 32 ? Buffer.from(hkdfSync('sha256', s, 'bi-voomanager', 'clave-ia', 32)) : null; };
 export const puedeGuardarClave = () => !!secreto();
-function cifrar(t, empresa) { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', secreto(), iv); c.setAAD(Buffer.from(empresa)); const d = Buffer.concat([c.update(t, 'utf8'), c.final()]); return ['v1', iv, c.getAuthTag(), d].map((x) => (typeof x === 'string' ? x : x.toString('base64url'))).join('$'); }
-function descifrar(g, empresa) { const [, iv, sello, d] = g.split('$').map((x) => Buffer.from(x, 'base64url')), c = createDecipheriv('aes-256-gcm', secreto(), iv); c.setAAD(Buffer.from(empresa)); c.setAuthTag(sello); return Buffer.concat([c.update(d), c.final()]).toString('utf8'); }
+export function cifrar(t, empresa) { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', secreto(), iv); c.setAAD(Buffer.from(empresa)); const d = Buffer.concat([c.update(t, 'utf8'), c.final()]); return ['v1', iv, c.getAuthTag(), d].map((x) => (typeof x === 'string' ? x : x.toString('base64url'))).join('$'); }
+export function descifrar(g, empresa) { const [, iv, sello, d] = g.split('$').map((x) => Buffer.from(x, 'base64url')), c = createDecipheriv('aes-256-gcm', secreto(), iv); c.setAAD(Buffer.from(empresa)); c.setAuthTag(sello); return Buffer.concat([c.update(d), c.final()]).toString('utf8'); }
 
 const leer = (empresa, x = q) => x('SELECT propia,trabajo,ia_clave FROM empresa WHERE id=$1', [empresa]).then(([e]) => ({ propia: e.propia, clave: e.ia_clave, plan: e.trabajo.plan === 'panel' ? 'panel' : 'app', ia: e.trabajo.ia === 'panel' ? 'panel' : 'app', metas: { ...METAS_BASE, ...e.trabajo.metas }, pista: e.trabajo.pista || '' }));
 /** Lo que ve quien dirige. La clave guardada no vuelve a salir: solo sus últimas letras. */

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import * as n from '../../../../lib/negocio.js';
 import { disenoApp, guardarFuncion, guardarSitio, informes } from '../../../../lib/diseno.js';
 import { borradorChat, soltarChat, tomarChat } from '../../../../lib/chat.js';
+import { clavesConexion } from '../../../../lib/flujo.js';
 import { claveIa } from '../../../../lib/trabajo.js';
 import { planDe, seVe } from '../../../../lib/planes.js';
 import { Aviso, huella } from '../../../../lib/seguridad.js';
@@ -16,7 +17,7 @@ const FORMAS = {
   diseno: z.object({}), informes: z.object({}),
   sitio: z.object({ url: t(300, 8), que: t(300, 3), claves: z.array(t(20, 2)).max(40), antes: z.object({ url: t(300, 8), que: t(300, 3) }).nullable().default(null) }),
   aprender: z.object({ clave: t(20, 2), nombre: t(80, 3), para: t(300).default(''), pasos: z.array(z.record(z.string(), z.unknown())).min(1).max(60) }), // el detalle de cada paso lo revisa guardarFuncion
-  tomar: z.object({}), claveia: z.object({}), aprobadas: z.object({}), salir: z.object({}),
+  tomar: z.object({}), claveia: z.object({}), conexiones: z.object({}), aprobadas: z.object({}), salir: z.object({}),
   terminar: z.object({ id: z.union([z.string(), z.number()]).transform(String), estado: z.enum(['hecha', 'fallo']), resultado: t(2000) }),
   enviada: z.object({ externo }),
   contactos: z.object({ base, lista: z.array(z.object({ huella: marca, baja: z.boolean() })).max(500) }),
@@ -39,7 +40,7 @@ const FORMAS = {
 const HACER = {
   latido: (s, d) => n.latido(s, d),
   tomar: async (s) => ({ orden: await n.tomarOrden(s) }),
-  claveia: (s) => claveIa(s),
+  claveia: (s) => claveIa(s), conexiones: (s) => clavesConexion(s),
   terminar: async (s, d) => { await n.terminarOrden(s, d); },
   sincronizar: async (s, d) => { await n.sincronizar(s, d); },
   aprobadas: async (s) => ({ piezas: await n.aprobadas(s), rechazadas: await n.rechazadas(s), esperan: await n.esperan(s) }),

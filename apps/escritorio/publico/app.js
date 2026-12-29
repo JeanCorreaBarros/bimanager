@@ -422,7 +422,10 @@ function pintar() {
   { const n = S.sesion?.chats || 0, c = $('#chats'); c.hidden = !n; c.firstChild.textContent = `${cta(n, 'persona espera', 'personas esperan')} tu respuesta en el chat.`; }
   $('#aviso-modo').textContent = real() ? 'Nada se envía sin ti' : 'Empresas ficticias, nada se envía'; $('#pasar-dia').hidden = real();
   const cl = $('#claude'), k = S.encendido && (S.claude.conexion || (S.espera?.conexion ? 'falla' : null)); cl.hidden = !real() || !k; cl.className = k || ''; cl.textContent = { conectando: 'Conectando con tu Claude…', lista: 'Claude conectado', falla: 'Sin conexión con Claude' }[k] || '';
-  const s = S.sesion; $('#sesion').hidden = !s; if (s) { const t = $('#sesion span'); t.textContent = s.sinRed ? 'Sin conexión con el panel' : s.aviso || s.empresa; t.title = `${s.usuario}, ID ${s.codigo}${s.copiar === false ? '. No se copian datos al panel' : ''}`; t.className = s.sinRed || s.aviso ? 'mal' : ''; }
+  const s = S.sesion; $('#sesion').hidden = !s; if (s) {
+    const falla = s.sinRed ? 'Sin conexión con el panel' : s.aviso, x = $('#enlace-panel'), rol = { dueno: 'Dirige la empresa', equipo: 'Equipo', ver: 'Solo ver' }[s.rol] || s.rol; x.hidden = !falla; x.textContent = falla || ''; $('#mi-perfil i').textContent = (s.usuario || '?').trim()[0].toUpperCase(); $('#mi-perfil span').textContent = s.usuario; $('#perfil h2').textContent = s.usuario;
+    const filas = [['Correo', s.correo], ['Permiso', rol], ['Empresa', s.empresa], ['ID de la empresa', s.codigo], ['Plan', s.plan?.nombre], ['Este computador', s.equipo]].filter(([, v]) => v), f = JSON.stringify(filas); if ($('#perfil dl').dataset.f !== f) { $('#perfil dl').dataset.f = f; $('#perfil dl').replaceChildren(...filas.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))); }
+    $('#perfil .tenue').textContent = `Tus datos se cambian en el panel de la empresa.${s.copiar === false ? ' No se copian datos de clientes al panel.' : ''}`; }
   { const i = $('header h1 img'), t = $('header h1 span'), suyo = S.logo !== '/logo.png'; i.hidden = !S.logo; if (S.logo && i.getAttribute('src') !== S.logo) { i.src = S.logo; i.removeAttribute('width'); i.removeAttribute('height'); } i.alt = suyo ? S.sesion?.empresa || '' : 'Bi-voo'; t.textContent = S.logo ? (suyo ? '' : 'Manager') : S.sesion?.empresa || ''; }
   $('#dia').textContent = fecha(S.dia); $('#pasar-dia').disabled = !S.empresas.length || S.tareas.length > 0; $('#pasar-dia').title = S.tareas.length ? 'Espera a que el equipo termine' : 'Llegan respuestas simuladas y vencen los seguimientos';
   $('#encender').setAttribute('aria-checked', S.encendido); $('#encender span').textContent = S.encendido ? 'Encendida' : 'Apagada';
@@ -432,7 +435,9 @@ $('#pide').append(h('span'), h('button', { type: 'button', class: 'principal', o
 $('#chats').append(h('span'), h('button', { type: 'button', class: 'principal', onclick: () => pedir('/api/sesion/panel', { chats: true }) }, 'Responder en el panel'));
 $('#encender').setAttribute('aria-label', 'Oficina');
 $('#encender').onclick = () => pedir('/api/encender', { si: !S.encendido });
-$('#abrir-panel').onclick = () => pedir('/api/sesion/panel', {});
+const verPerfil = (si) => { const p = $('#perfil'); if (p.hidden === !si) return; p.hidden = !si; $('#mi-perfil').setAttribute('aria-expanded', String(si)); dispatchEvent(new CustomEvent('tapar', { detail: si })); };
+$('#mi-perfil').onclick = () => verPerfil($('#perfil').hidden); addEventListener('pointerdown', (e) => { if (!$('#sesion').contains(e.target)) verPerfil(false); }); addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#perfil').hidden) { verPerfil(false); $('#mi-perfil').focus(); } });
+$('#abrir-panel').onclick = () => { verPerfil(false); pedir('/api/sesion/panel', {}); };
 { const b = $('#salir'); let t; b.onclick = () => { if (!t) { b.textContent = '¿Cerrar? Pulsa otra vez'; t = setTimeout(() => { t = null; b.textContent = 'Cerrar sesión'; }, 4000); } else pedir('/api/sesion/salir', {}); }; }
 $('#pasar-dia').onclick = () => pedir('/api/dia', {});
 $('#ficha').addEventListener('click', (e) => { if (e.target === $('#ficha')) $('#ficha').close(); });

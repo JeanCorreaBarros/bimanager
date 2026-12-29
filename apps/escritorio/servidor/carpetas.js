@@ -59,4 +59,13 @@ function mirar(base, trabajo = '') {
   const pide = trabajo.toLowerCase(), leidos = lista.filter((f) => TIPOS.includes(path.extname(f).toLowerCase()) && [path.basename(f), path.parse(f).name].some((n) => n.length > 2 && pide.includes(n.toLowerCase()))).slice(0, 5).map((f) => { const p = path.join(base, f); return fs.statSync(p).size > 500000 ? { nombre: f, texto: 'Es demasiado grande para leerlo.' } : { nombre: f, texto: fs.readFileSync(p, 'utf8').slice(0, 8000) }; });
   return { lista, leidos };
 }
-module.exports = { revisarBase, guardar, mirar, lugar, sitioPara, meter, paraSubir, comprimir, MAX_BAJAR };
+/** Lo que hay en una carpeta, para que la persona se mueva por ella. */
+function listar(base, ruta = '') {
+  fs.mkdirSync(base, { recursive: true }); const d = ruta ? lugar(base, ruta) : base; if (!fs.existsSync(d) || !fs.statSync(d).isDirectory()) throw new ErrorRegla('Esa carpeta ya no está.'); const l = fs.readdirSync(d, { withFileTypes: true }).filter((x) => !x.isSymbolicLink() && !x.name.startsWith('.')), orden = (a, b) => a.localeCompare(b, 'es', { numeric: true });
+  return { ruta: path.relative(base, d).replace(/\\/g, '/'), carpetas: l.filter((x) => x.isDirectory()).map((x) => x.name).sort(orden).slice(0, 300), archivos: l.filter((x) => x.isFile()).map((x) => x.name).sort(orden).slice(0, 300) };
+}
+/** Un documento de la carpeta que se puede abrir con su programa: nunca un programa. */
+function documento(base, ruta) { const d = lugar(base, ruta); if (!fs.existsSync(d) || !fs.lstatSync(d).isFile()) throw new ErrorRegla('Ese documento ya no está.'); if (!BAJABLES.includes(path.extname(d).toLowerCase())) throw new ErrorRegla('Ese tipo de archivo no se abre desde aquí.'); return d; }
+/** Los agentes leen solo texto. */
+function leerTexto(base, ruta) { const d = documento(base, ruta); if (!TIPOS.includes(path.extname(d).toLowerCase())) throw new ErrorRegla('Solo se leen documentos .txt, .md y .csv.'); if (fs.statSync(d).size > 500000) throw new ErrorRegla('Ese documento es demasiado grande para leerlo.'); return fs.readFileSync(d, 'utf8').slice(0, 6000); }
+module.exports = { listar, documento, leerTexto, revisarBase, guardar, mirar, lugar, sitioPara, meter, paraSubir, comprimir, MAX_BAJAR };

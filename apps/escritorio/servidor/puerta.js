@@ -60,7 +60,7 @@ class Puerta {
     if (!this.s) return;
     try {
       const r = await this.panel.pedir('latido', { ...this.oficina?.senales(), copia: this.ficha.copiar === true });
-      Object.assign(this.s, { varios: !!r.varios, plan: r.plan || null, trabaja: r.trabaja, claude: r.claude, plazo: r.plazo || 0, visto: Date.now(), bloqueada: false, usuario: { ...this.s.usuario, rol: r.rol } }); this.sinRed = false; this.recordar();
+      Object.assign(this.s, { varios: !!r.varios, plan: r.plan || null, trabaja: r.trabaja, claude: r.claude, plazo: r.plazo || 0, visto: Date.now(), bloqueada: false, usuario: { ...this.s.usuario, rol: r.rol, ...(r.persona || {}) } }); this.sinRed = false; this.recordar();
       await this.pasar(); if (this.enlace) await this.enlace.ciclo(r);
     } catch (e) { await this.fallo(e); }
   }
@@ -82,7 +82,7 @@ class Puerta {
     if (this.oficina) { this.oficina.avisar(); return; }
     const puerta = this, o = this.abrir({
       conCuenta: this.s.claude === 'cuenta',
-      sesion: { salir: () => { setTimeout(() => puerta.enFila(() => puerta.salir()), 50); }, panel: (chats) => puerta.abrirEnlace(`${puerta.panel.url}/e/${encodeURIComponent(puerta.ficha.codigo)}${chats ? '/chats' : ''}`), propia: () => puerta.s?.claude === 'cuenta', salida: async (id) => { await puerta.enlace?.salida(id); }, aprender: async (f) => { await puerta.panel.pedir('aprender', f); puerta.enFila(() => puerta.comprobar()).catch(() => {}); }, sitio: async (d) => { await puerta.panel.pedir('sitio', d); await puerta.enFila(() => puerta.comprobar()).catch(() => {}); }, ver: () => ({ plan: puerta.s?.plan || null, rol: puerta.s?.usuario.rol, empresa: puerta.ficha.empresa, codigo: puerta.ficha.codigo, usuario: puerta.s?.usuario.nombre, sinRed: puerta.sinRed, copiar: puerta.ficha.copiar, chats: puerta.enlace?.chats || 0, aviso: puerta.enlace?.aviso || '', personas: puerta.enlace?.personas || [] }) },
+      sesion: { salir: () => { setTimeout(() => puerta.enFila(() => puerta.salir()), 50); }, panel: (chats) => puerta.abrirEnlace(`${puerta.panel.url}/e/${encodeURIComponent(puerta.ficha.codigo)}${chats ? '/chats' : ''}`), propia: () => puerta.s?.claude === 'cuenta', salida: async (id) => { await puerta.enlace?.salida(id); }, claves: async () => (await puerta.panel.pedir('conexiones')).claves || {}, aprender: async (f) => { await puerta.panel.pedir('aprender', f); puerta.enFila(() => puerta.comprobar()).catch(() => {}); }, sitio: async (d) => { await puerta.panel.pedir('sitio', d); await puerta.enFila(() => puerta.comprobar()).catch(() => {}); }, ver: () => ({ plan: puerta.s?.plan || null, rol: puerta.s?.usuario.rol, empresa: puerta.ficha.empresa, codigo: puerta.ficha.codigo, usuario: puerta.s?.usuario.nombre, correo: puerta.s?.usuario.correo || '', equipo: puerta.equipo, sinRed: puerta.sinRed, copiar: puerta.ficha.copiar, chats: puerta.enlace?.chats || 0, aviso: puerta.enlace?.aviso || '', personas: puerta.enlace?.personas || [] }) },
     });
     this.urlOficina = await o.escuchar(); this.oficina = o; o.almacen.guardar('panel:codigo', this.ficha.codigo); o.almacen.guardar('panel:empresa', this.ficha.empresa); this.enlace = new Enlace({ panel: this.panel, oficina: o, copiar: this.ficha.copiar }); this.enlace.varios = !!this.s.varios; this.estado = 'abierta'; this.alCambiar(this.url);
   }

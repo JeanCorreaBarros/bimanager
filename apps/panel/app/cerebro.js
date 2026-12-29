@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { guardarFuncion, olvidarFuncion } from './acciones';
 import { Confirmar, Formulario } from './cliente';
-const COLOR = { base: '#b08cff', aprendida: '#45e0dc', enlace: '#ff9ecb' }, TITULO = { base: 'De siempre', aprendida: 'Aprendida', enlace: 'Página permitida' }, VERBO = { ir: 'Abrir', pulsar: 'Pulsar', escribir: 'Escribir en', elegir: 'Elegir en', carpeta: 'Crear la carpeta', guardar: 'Guardar', adjuntar: 'Adjuntar', nota: '' };
+const COLOR = { base: '#b08cff', aprendida: '#45e0dc', enlace: '#ff9ecb' }, TITULO = { base: 'De siempre', aprendida: 'Aprendida', enlace: 'Página permitida' }, VERBO = { ir: 'Abrir', pulsar: 'Pulsar', escribir: 'Escribir en', elegir: 'Elegir en', carpeta: 'Crear la carpeta', documento: 'Crear el documento', leer: 'Leer el documento', guardar: 'Guardar', adjuntar: 'Adjuntar', nota: '' };
 const sitio = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 function Red({ nombre, nodos, elegido, alElegir }) {
   const caja = useRef(null), lienzo = useRef(null), marcas = useRef([]), dato = useRef(null); dato.current = { nodos, elegido };

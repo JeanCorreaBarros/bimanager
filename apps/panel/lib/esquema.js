@@ -197,6 +197,9 @@ CREATE INDEX IF NOT EXISTS consumo_tarea_fecha ON consumo_tarea(empresa_id, fech
 -- Agentes de chat para la web, tienda o app de la empresa. El id es público; lo que escribe cada visitante se abre solo con su llave.
 CREATE TABLE IF NOT EXISTS chat(id text PRIMARY KEY, empresa_id uuid NOT NULL REFERENCES empresa(id), clave text NOT NULL, activo boolean NOT NULL DEFAULT false, config jsonb NOT NULL DEFAULT '{}', creado timestamptz NOT NULL DEFAULT now(), UNIQUE (empresa_id, clave));
 -- Documentos que consulta cada chat: solo su texto, en trozos.
+-- Dónde consulta un agente antes de responder un WhatsApp. secreto va cifrado y nunca vuelve al panel.
+CREATE TABLE IF NOT EXISTS conexion(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), empresa_id uuid NOT NULL REFERENCES empresa(id), nombre text NOT NULL, que text NOT NULL, url text NOT NULL, encabezado text NOT NULL DEFAULT '', secreto text, creada timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS conexion_empresa ON conexion(empresa_id);
 CREATE TABLE IF NOT EXISTS documento(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), empresa_id uuid NOT NULL REFERENCES empresa(id), clave text NOT NULL, nombre text NOT NULL, letras int NOT NULL, creado timestamptz NOT NULL DEFAULT now(), UNIQUE (empresa_id, clave, nombre), FOREIGN KEY (empresa_id, clave) REFERENCES chat(empresa_id, clave) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS documento_trozo(documento_id uuid NOT NULL REFERENCES documento(id) ON DELETE CASCADE, n int NOT NULL, texto text NOT NULL, busca tsvector NOT NULL, PRIMARY KEY (documento_id, n));
 CREATE INDEX IF NOT EXISTS documento_trozo_busca ON documento_trozo USING gin(busca);
