@@ -15,7 +15,7 @@ async function hacer({ yo, trabajo, datos, pedir, consultar, nav, pc = null, bas
     if (conCarpeta) comun.tuCarpeta = carpetas.mirar(base).lista; r = await pedir({ sistema: `${sistema} Ya usaste el navegador: cuenta con honestidad lo que se logró y lo que no, según "resultadoDelNavegador". Lo que se guardó ya está en "tuCarpeta": no lo crees otra vez.`, datos: { ...comun, resultadoDelNavegador: v }, ...con, esquema: O(informe) });
   }
   if (r.usarPc?.usar) {
-    const f = dePc.find((x) => x.id === r.usarPc.funcion); if (!f) throw new Error('Ese proceso no está permitido.'); const v = await pc.trabajar({ agente: yo.id, nombre: yo.nombre, objetivo: r.usarPc.objetivo || trabajo, funcion: f, pensar: consultar, senal });
+    const f = dePc.find((x) => x.id === r.usarPc.funcion); if (!f) throw new Error('Ese proceso no está permitido.'); const v = await pc.trabajar({ agente: yo.id, nombre: yo.nombre, objetivo: r.usarPc.objetivo || trabajo, funcion: f, pensar: consultar, senal, web: guiados.length ? { nav, enlaces: guiados, base: conCarpeta ? base : null } : null }); if (conCarpeta) comun.tuCarpeta = carpetas.mirar(base).lista;
     r = await pedir({ sistema: `${sistema} Ya usaste los programas del computador: cuenta con honestidad lo que se logró y lo que no, según "resultadoEnElComputador".`, datos: { ...comun, resultadoEnElComputador: v }, ...con, esquema: O(informe) });
   }
   let texto = r.texto; if (conCarpeta && (r.carpetas?.length || r.archivos?.length)) { const l = carpetas.guardar(base, r); if (l.length) texto = `${texto.slice(0, 5000)}\n\nCreado en la carpeta de los agentes:\n${l.join('\n')}`; }

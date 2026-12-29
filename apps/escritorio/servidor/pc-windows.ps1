@@ -23,10 +23,12 @@ public static class Pc {
   static HashSet<int> propios = new HashSet<int>(); static volatile bool grabando; static Thread hilo; static string ultimaApp = ""; static List<AutomationElement> refs = new List<AutomationElement>();
   // Consolas, ajustes del sistema y gestores de contrasenas: ni se graban ni se usan.
   static readonly HashSet<string> VETADOS = new HashSet<string>(new[] { "powershell", "powershell_ise", "pwsh", "cmd", "windowsterminal", "wt", "conhost", "openconsole", "regedit", "mmc", "taskmgr", "wscript", "cscript", "mshta", "credentialuibroker", "consent", "lockapp", "logonui", "1password", "bitwarden", "keepass", "keepassxc", "lastpass", "dashlane", "securityhealthsystray", "systemsettings", "control", "msconfig",
-    "chrome", "msedge", "firefox", "brave", "opera", "whatsapp", "whatsapp.root", "telegram", "signal" }); // las paginas y los chats van por el navegador de la app, con sus propios permisos
+    "whatsapp", "whatsapp.root", "telegram", "signal" }); // los chats van por el navegador de la app, con sus propios permisos
   // El menu Inicio y el buscador: solo sirven para abrir algo, y eso ya queda como «Abrir el programa».
   static readonly HashSet<string> PASO = new HashSet<string>(new[] { "startmenuexperiencehost", "searchhost", "searchapp", "shellexperiencehost", "textinputhost" });
   static readonly HashSet<string> WEB = new HashSet<string>(new[] { "chrome", "msedge", "firefox", "brave", "opera" });
+  /// Lo que un agente no usa desde aqui. Las paginas web las hace en el navegador de la app, solo en los sitios permitidos.
+  static bool NoUsa(string app) { return VETADOS.Contains(app) || PASO.Contains(app) || WEB.Contains(app); }
   static void Decir(object o) { lock (salida) { fuera.WriteLine(js.Serialize(o)); fuera.Flush(); } }
   static string Corto(string s, int n) { s = System.Text.RegularExpressions.Regex.Replace(s ?? "", @"\s+", " ").Trim(); return s.Length > n ? s.Substring(0, n) : s; }
   static string App(int pid) { try { using (var p = Process.GetProcessById(pid)) return p.ProcessName.ToLowerInvariant(); } catch { return ""; } }
@@ -46,34 +48,51 @@ public static class Pc {
   static bool Barra(AutomationElement e) { var x = e; for (int i = 0; x != null && i < 12; i++) { var c = x.Current.ClassName; if (c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd" || c == "TaskListThumbnailWnd") return true; x = TreeWalker.ControlViewWalker.GetParent(x); } return false; }
 
   // ---------- Grabar ----------
-  static AutomationElement foco; static string focoId = "", inicial, ultimo; static bool focoSecreto;
+  static AutomationElement foco; static string focoId = "", focoApp = "", focoWeb = "", focoNombre = "", inicial, ultimo; static bool focoSecreto; // se recuerdan por si la ventana se cierra justo despues de escribir
+  // Paginas web: de la barra de direcciones solo sale el sitio, y lo buscado si es un buscador. Nunca el resto de la direccion.
+  static string web = "", ultimaWeb = ""; static AutomationElement barra; static int barraDe;
+  static AutomationElement Arriba(AutomationElement e) { var x = e; for (int i = 0; i < 90; i++) { var p = TreeWalker.ControlViewWalker.GetParent(x); if (p == null || p == AutomationElement.RootElement) return x; x = p; } return null; }
+  static bool EnPagina(AutomationElement e) { var x = e; for (int i = 0; x != null && i < 90; i++) { if (x.Current.ControlType == ControlType.Document && x.Current.ClassName != "Chrome_WidgetWin_1") return true; x = TreeWalker.ControlViewWalker.GetParent(x); } return false; }
+  static AutomationElement Direccion(AutomationElement v) {
+    var fila = new Queue<AutomationElement>(); fila.Enqueue(v); for (int n = 0; fila.Count > 0 && n < 500; n++) { var x = fila.Dequeue(); for (var h = TreeWalker.ControlViewWalker.GetFirstChild(x); h != null; h = TreeWalker.ControlViewWalker.GetNextSibling(h)) { var c = h.Current.ControlType; if (c == ControlType.Edit) { object p; if (h.TryGetCurrentPattern(ValuePattern.Pattern, out p)) return h; } if (c != ControlType.Document && c != ControlType.TabItem) fila.Enqueue(h); } } return null;
+  }
+  /// Dice en que sitio esta la persona. False: ventana privada, o una pagina que no se reconoce.
+  static bool Sitio(AutomationElement e) {
+    var v = Arriba(e); if (v == null) return false; if (System.Text.RegularExpressions.Regex.IsMatch(v.Current.Name ?? "", "inc[oó]gnit|inprivate|navegaci[oó]n privada|private browsing", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Decir(new { aviso = "privada" }); return false; }
+    var h = v.Current.NativeWindowHandle; if (barra == null || barraDe != h) { barra = Direccion(v); barraDe = h; try { v.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document)); } catch { } } if (barra == null) return false; string d; try { if (barra.Current.HasKeyboardFocus) return false; d = ((ValuePattern)barra.GetCurrentPattern(ValuePattern.Pattern)).Current.Value ?? ""; } catch { barra = null; return false; }
+    Uri u; if (!Uri.TryCreate(d.Contains("://") ? d : "https://" + d, UriKind.Absolute, out u) || u.Scheme != "https" || !u.Host.Contains(".")) return false; web = u.Host.ToLowerInvariant(); string busca = "";
+    if (System.Text.RegularExpressions.Regex.IsMatch(web, @"(^|\.)(google|bing|duckduckgo)\.")) { var m = System.Text.RegularExpressions.Regex.Match(u.Query, @"[?&]q=([^&]+)"); if (m.Success) busca = Uri.UnescapeDataString(m.Groups[1].Value.Replace('+', ' ')); }
+    var ahora = web + "|" + busca; if (ahora != ultimaWeb) { ultimaWeb = ahora; Decir(new { paso = new { tipo = "ir", app = "web", web, nombre = "https://" + web + (busca != "" ? u.AbsolutePath : "/"), texto = Corto(busca, 120) } }); } return true;
+  }
   /// Devuelve false si ese programa no se graba.
-  static bool Entrar(int pid) {
+  static bool Entrar(AutomationElement e) {
+    var pid = e.Current.ProcessId;
     if (propios.Contains(pid)) return false; var app = App(pid); if (app == "" || PASO.Contains(app)) return false;
+    if (WEB.Contains(app)) { if (app != ultimaApp) { ultimaApp = app; ultimaWeb = ""; } return Sitio(e) && EnPagina(e); } web = "";
     if (app != ultimaApp) { ultimaApp = app; if (VETADOS.Contains(app)) Decir(new { aviso = app }); else Decir(new { paso = new { tipo = "programa", app, nombre = Nombre(pid, app), ruta = Ruta(pid) } }); }
     return !VETADOS.Contains(app);
   }
   static void Soltar() {
-    try { if (foco != null && !focoSecreto && ultimo != null && ultimo != inicial) Decir(new { paso = new { tipo = "escribir", app = App(foco.Current.ProcessId), nombre = Etiqueta(foco), texto = Corto(ultimo, 120) } }); } catch { } foco = null; focoId = ""; inicial = ultimo = null;
+    try { if (foco != null && !focoSecreto && ultimo != null && ultimo != inicial) Decir(new { paso = new { tipo = "escribir", app = focoApp, web = focoWeb, nombre = focoNombre, texto = Corto(ultimo, 120) } }); } catch { } foco = null; focoId = ""; inicial = ultimo = null;
   }
   static void Foco() {
     var e = AutomationElement.FocusedElement; if (e == null) return; var id = string.Join(".", e.GetRuntimeId());
-    if (id == focoId) { if (foco != null && !focoSecreto) ultimo = Valor(e) ?? ultimo; return; }
-    Soltar(); focoId = id; if (!Entrar(e.Current.ProcessId)) return; var c = e.Current.ControlType; if (c != ControlType.Edit && c != ControlType.Document && c != ControlType.ComboBox) return;
-    focoSecreto = Secreto(e); foco = e; if (focoSecreto) Decir(new { paso = new { tipo = "escribir", app = App(e.Current.ProcessId), nombre = Etiqueta(e), texto = "", secreto = true } }); else inicial = ultimo = Valor(e);
+    if (id == focoId) { if (WEB.Contains(App(e.Current.ProcessId))) Entrar(e); if (foco != null && !focoSecreto) ultimo = Valor(e) ?? ultimo; return; }
+    Soltar(); focoId = id; if (!Entrar(e)) return; var c = e.Current.ControlType; if (c != ControlType.Edit && c != ControlType.Document && c != ControlType.ComboBox) return;
+    focoSecreto = Secreto(e); focoApp = App(e.Current.ProcessId); focoWeb = web; focoNombre = Etiqueta(e); foco = e; if (focoSecreto) Decir(new { paso = new { tipo = "escribir", app = App(e.Current.ProcessId), web, nombre = Etiqueta(e), texto = "", secreto = true } }); else inicial = ultimo = Valor(e);
   }
-  static void Clic(int x, int y, bool doble) {
-    var e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); if (e == null) return; e = Util(e); var pid = e.Current.ProcessId; if (propios.Contains(pid)) return;
+  static void Clic(AutomationElement e, bool doble) {
+    if (e == null) return; e = Util(e); var pid = e.Current.ProcessId; if (propios.Contains(pid)) return;
     if (focoId != "") { try { if (foco != null && !focoSecreto) ultimo = Valor(foco) ?? ultimo; } catch { } if (string.Join(".", e.GetRuntimeId()) != focoId) Soltar(); }
-    if (App(pid) == "explorer" && Barra(e)) return; if (!Entrar(pid)) return; var t = Tipo(e.Current.ControlType); if (t == "campo" || !UTILES.Contains(e.Current.ControlType)) return; // de un campo importa lo que se escribe
-    Decir(new { paso = new { tipo = "pulsar", app = App(pid), nombre = Etiqueta(e), doble } });
+    if (App(pid) == "explorer" && Barra(e)) return; if (!Entrar(e)) return; var t = Tipo(e.Current.ControlType); if (t == "campo" || !UTILES.Contains(e.Current.ControlType)) return; // de un campo importa lo que se escribe
+    Decir(new { paso = new { tipo = "pulsar", app = App(pid), web, nombre = Etiqueta(e), doble } });
   }
   static void Grabar() {
     bool antes = true; long cuando = 0, mira = 0; P ant = new P(); var r = Stopwatch.StartNew();
     while (grabando) {
       try {
         bool abajo = (GetAsyncKeyState(1) & 0x8000) != 0; // solo el boton izquierdo del raton
-        if (abajo && !antes) { P p; GetCursorPos(out p); bool doble = r.ElapsedMilliseconds - cuando < 450 && Math.Abs(p.X - ant.X) < 6 && Math.Abs(p.Y - ant.Y) < 6; cuando = r.ElapsedMilliseconds; ant = p; Clic(p.X, p.Y, doble); }
+        if (abajo && !antes) { P p; GetCursorPos(out p); bool doble = r.ElapsedMilliseconds - cuando < 450 && Math.Abs(p.X - ant.X) < 6 && Math.Abs(p.Y - ant.Y) < 6; cuando = r.ElapsedMilliseconds; ant = p; Clic(AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)), doble); }
         antes = abajo; if (r.ElapsedMilliseconds - mira > 300) { mira = r.ElapsedMilliseconds; Foco(); }
       } catch { } // el elemento desaparecio al pulsarlo
       Thread.Sleep(12);
@@ -113,7 +132,7 @@ public static class Pc {
     if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p) && Con(() => ((ExpandCollapsePattern)p).Expand())) return "hecho"; if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p) && Con(() => ((SelectionItemPattern)p).Select())) return "hecho"; Ratonazo(e, false); return "hecho";
   }
   static string Programa(string app, string ruta) {
-    if (VETADOS.Contains(app) || PASO.Contains(app)) return "Ese programa no se puede usar.";
+    if (NoUsa(app)) return "Ese programa no se puede usar.";
     foreach (var p in Process.GetProcessesByName(app)) if (p.MainWindowHandle != IntPtr.Zero) { if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9); SetForegroundWindow(p.MainWindowHandle); return "hecho"; }
     if (string.IsNullOrEmpty(ruta) || !File.Exists(ruta) || !string.Equals(Path.GetFileNameWithoutExtension(ruta), app, StringComparison.OrdinalIgnoreCase)) return "falta"; try { Process.Start(ruta); return "hecho"; } catch { return "falta"; }
   }
@@ -123,11 +142,11 @@ public static class Pc {
     while ((l = entra.ReadLine()) != null) {
       Dictionary<string, object> d; try { d = js.Deserialize<Dictionary<string, object>>(l); } catch { continue; } object id; d.TryGetValue("id", out id); Func<string, string> s = k => { object v; return d.TryGetValue(k, out v) && v != null ? v.ToString() : ""; };
       try {
-        object r = null; var apps = new HashSet<string>(d.ContainsKey("apps") ? ((System.Collections.IEnumerable)d["apps"]).Cast<object>().Select(x => x.ToString()).Where(x => !VETADOS.Contains(x)) : new string[0]);
+        object r = null; var apps = new HashSet<string>(d.ContainsKey("apps") ? ((System.Collections.IEnumerable)d["apps"]).Cast<object>().Select(x => x.ToString()).Where(x => !NoUsa(x)) : new string[0]);
         switch (s("que")) {
-          case "grabar": if (s("si") == "True") { if (!grabando) { ultimaApp = ""; grabando = true; hilo = new Thread(Grabar); hilo.IsBackground = true; hilo.Start(); } } else if (grabando) { grabando = false; hilo.Join(4000); } break;
+          case "grabar": if (s("si") == "True") { if (!grabando) { ultimaApp = ultimaWeb = ""; barra = null; grabando = true; hilo = new Thread(Grabar); hilo.IsBackground = true; hilo.Start(); } } else if (grabando) { grabando = false; hilo.Join(4000); } break;
           case "leer": r = Leer(apps); break; case "hacer": r = Hacer(apps, s("accion"), int.Parse(s("ref") == "" ? "0" : s("ref")), s("texto")); break; case "programa": r = Programa(s("app"), s("ruta")); break;
-          case "simular": var q = refs[int.Parse(s("ref")) - 1].Current.BoundingRectangle; Clic((int)(q.X + q.Width / 2), (int)(q.Y + q.Height / 2), s("doble") == "True"); break; // para las pruebas: el clic se anota sin mover el raton
+          case "simular": if (s("ref") != "") { Clic(refs[int.Parse(s("ref")) - 1], false); break; } foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)) if ((w.Current.Name ?? "").StartsWith(s("ventana"))) { var q = w.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, s("nombre"))); if (q != null) Clic(q, false); r = q != null; break; } break; // para las pruebas: el clic se anota sin mover el raton
         }
         Decir(new { id, r });
       } catch (Exception e) { Decir(new { id, error = Corto(e.Message, 200) }); }

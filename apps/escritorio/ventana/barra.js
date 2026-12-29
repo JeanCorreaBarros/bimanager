@@ -11,7 +11,7 @@ module.exports = (ventana) => {
       datos = d; if (!d) { const x = b; b = lista = null; if (x && !x.isDestroyed()) x.destroy(); return; }
       if (!b || b.isDestroyed()) {
         b = new BrowserWindow({ width: 420, height: 156, show: false, frame: false, resizable: false, minimizable: false, maximizable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: 'Bi-vooManager', webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'barra' } }); b.setAlwaysOnTop(true, 'screen-saver');
-        b.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); b.webContents.on('will-navigate', (e, u) => { e.preventDefault(); const k = u.replace(/^bivoo:\/\//, '').replace(/\/$/, ''); if (datos?.botones.some(([x]) => x === k)) datos.alPulsar(k); }); lista = b.loadFile(path.join(__dirname, 'barra.html'));
+        b.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); b.webContents.on('will-navigate', (e, u) => { e.preventDefault(); const k = u.replace(/^bivoo:\/\//, '').replace(/\/$/, ''); if (datos?.botones.some(([x]) => x === k)) datos.alPulsar(k); else if (!datos) b?.destroy(); }); lista = b.loadFile(path.join(__dirname, 'barra.html'));
       } pintar();
     },
   };
