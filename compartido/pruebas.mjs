@@ -3,15 +3,23 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DESTINOS, archivos } from './copiar.mjs';
+import { OPCIONES, guia } from './oficina/guia.js';
+import { RECORRIDOS } from './oficina/recorridos.js';
 import { agregar, agregarPiso, agregarSala, camino, conPuestos, EQUIPO, equipoCon, mapaDe, medidas, MUEBLES, oficinaBase, plantilla, PLANTILLAS, recorrido, revisarOficina, SALAS, sentar, sinPaso, sitiosDe } from './oficina/modelo.js';
 
 const claves = EQUIPO.map((a) => a.clave), limpio = (f) => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 
 test('las copias de cada app son iguales a la oficina compartida', () => {
   for (const d of DESTINOS) {
-    assert.deepEqual(fs.readdirSync(d).sort(), archivos(), `Falta: node compartido/copiar.mjs (${d})`);
-    for (const f of archivos()) assert.equal(limpio(path.join(d, f)), limpio(path.join(import.meta.dirname, 'oficina', f)), `${f}: ejecuta node compartido/copiar.mjs`);
+    assert.deepEqual(fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter((x) => x.isFile()).map((x) => path.relative(d, path.join(x.parentPath, x.name)).replace(/\\/g, '/')).sort(), archivos(), `Falta: node compartido/copiar.mjs (${d})`);
+    for (const f of archivos()) if (f.endsWith('.webp')) assert.ok(fs.readFileSync(path.join(d, f)).equals(fs.readFileSync(path.join(import.meta.dirname, 'oficina', f))), f); else assert.equal(limpio(path.join(d, f)), limpio(path.join(import.meta.dirname, 'oficina', f)), `${f}: ejecuta node compartido/copiar.mjs`);
   }
+});
+
+test('cada recorrido de la guía existe, tiene su imagen y sus zonas caben en la pantalla', () => {
+  const ids = [guia({ en: 'maestro' }), guia({ en: 'app', plan: { nombre: 'X', equipos: 1, usuarios: 1, agentes: 1, trabajan: 1 } })].flatMap((g) => g.grupos.flatMap((x) => x.temas.map((t) => t.id))), usadas = new Set(); assert.equal(new Set(ids).size, ids.length);
+  for (const [id, l] of Object.entries(RECORRIDOS)) { assert.ok(ids.includes(id), id); for (const [img, x, y, w, h, texto] of l) { usadas.add(`guia/${img}.webp`); assert.ok(archivos().includes(`guia/${img}.webp`), img); assert.ok(w >= 0 && h >= 0 && x + w <= 101 && y + h <= 101, `${id}: ${img}`); assert.ok(texto.length > 10 && texto.length < 140); } }
+  assert.deepEqual(archivos().filter((f) => f.startsWith('guia/')).sort(), [...usadas].sort()); assert.ok(OPCIONES.length > 5);
 });
 
 test('cada plantilla cabe, da un puesto a los nueve agentes y une sus pisos', () => {

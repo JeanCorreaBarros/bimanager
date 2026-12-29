@@ -18,12 +18,12 @@ const ap = require('./aprobacion');
 const videos = require('./videos');
 const { Navegador, WHATSAPP } = require('./navegar'), { anfitrion, asistido, permitido, publica, soloPersona } = require('./enlaces'), { lugar, revisarBase } = require('./carpetas'), { conFlujo } = require('./flujo'), { Procesos, esPc, sitiosDe } = require('./procesos'), { quien } = require('./cerebro');
 const { anotarConsumo, resumenConsumo } = require('./consumo');
-const { narrar, miVoz, revisarEquipo, MAX_GRABACION } = require('./voz');
+const { CARPETA: CARPETA_VOZ, narrar, miVoz, revisarEquipo, MAX_GRABACION } = require('./voz'), { InstalarVoz } = require('./instalar-voz');
 // Qué voz aguanta este computador. Se mira una vez, al abrir.
-let equipoVoz = null; const vozElegida = (a) => { const l = equipoVoz?.voces || []; return (l.find((v) => v.nombre === a.leer('voz:windows')) || l[0])?.nombre || ''; };
+let equipoVoz = null, instalarVoz = null; const vozElegida = (a) => { const l = equipoVoz?.voces || []; return (l.find((v) => v.nombre === a.leer('voz:windows')) || l[0])?.nombre || ''; };
 
 const PUBLICO = path.join(__dirname, '..', 'publico');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp' };
 const SEGURIDAD = { 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' };
 
 function estado(a, motor, claude, correo, contenido, sesion, nav, base, proc) {
@@ -35,7 +35,7 @@ function estado(a, motor, claude, correo, contenido, sesion, nav, base, proc) {
   return {
     procesos: proc ? proc.estado() : null,
     navegador: nav ? { ...nav.estado(), carpeta: base?.() || null, agentes: equipoDe(a).map((x) => ({ id: x.id, nombre: x.nombre, encargos: !!x.encargos, whatsapp: x.whatsapp, pasos: x.flujo.length, carpeta: x.carpeta, pc: x.pc, enlaces: x.enlaces.map((e) => ({ ...e, asistido: asistido(e.url) })), funciones: x.funciones.map((f) => ({ id: f.id, nombre: f.nombre, para: f.para, pc: esPc(f), pasos: f.pasos.length, sitios: sitiosDe(f), faltan: sitiosDe(f).filter((s) => { const u = `https://${s}`; return publica(u) && !asistido(u) && !soloPersona(u) && !x.enlaces.some((e) => permitido(u, e.url)); }) })) })) } : null,
-    sesion: sesion?.ver() || null, logo: a.leer('logo') ? `/logo-empresa.png?v=${a.leer('diseno')}` : !sesion || sesion.propia?.() ? '/logo.png' : null, fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null, modo: !claude || claude.conCuenta ? 'cuenta' : a.leer('panel:ia') === 'panel' ? 'panel' : 'app', hay: !!claude?.clave }, metasPanel: !!a.leer('panel:metas'), miVoz: miVoz.existe(), voz: equipoVoz && { ...equipoVoz, elegida: vozElegida(a) }, espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
+    sesion: sesion?.ver() || null, logo: a.leer('logo') ? `/logo-empresa.png?v=${a.leer('diseno')}` : !sesion || sesion.propia?.() ? '/logo.png' : null, fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null, modo: !claude || claude.conCuenta ? 'cuenta' : a.leer('panel:ia') === 'panel' ? 'panel' : 'app', hay: !!claude?.clave }, metasPanel: !!a.leer('panel:metas'), miVoz: miVoz.existe(), voz: equipoVoz && { ...equipoVoz, elegida: vozElegida(a), instalando: instalarVoz?.estado() || null }, espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
     listas: a.todos("SELECT p.*, e.nombre empresa, e.contacto, e.canal FROM pieza p JOIN empresa e ON e.id=p.empresa_id WHERE p.estado IN ('aprobada','enviando') AND p.tipo IN ('mensaje','propuesta') ORDER BY p.id"), encendido: !!a.leer('encendido'), videos: contenido ? videos.lista(a, contenido) : [], carpetaContenido: contenido, dia: a.dia, carpeta: a.carpeta, ajustes: a.ajustes, enviadosHoy: ap.enviadosHoy(a), equipo: equipoDe(a), agentes: a.leer('agentes') || [], oficina: a.leer('oficina') || null, tareas, piezas,
     consumo: resumenConsumo(a),
     hechas: Object.fromEntries(a.todos("SELECT agente, COUNT(*) n FROM tarea WHERE estado='hecha' GROUP BY agente").map((x) => [x.agente, x.n])),
@@ -121,6 +121,9 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
     'POST /api/encender': (b) => motor.encender(b.si === true),
     'POST /api/chat': (b) => { if (a.nombre === 'demo') demo.conversar(a, motor, b.texto); else motor.conversar(b.texto); },
     'POST /api/voz': (b) => narrar(b, undefined, { equipo: equipoVoz || undefined, voz: vozElegida(a) }),
+    // Lo pulsa la persona, con el tamaño y el origen a la vista.
+    'POST /api/voz/instalar': () => { soloReal(); if (!equipoVoz?.aguanta) throw new ErrorRegla('Este computador no puede imitar tu voz.'); if (equipoVoz.instalada) throw new ErrorRegla('La voz ya está instalada.'); instalarVoz ??= new InstalarVoz({ carpeta: CARPETA_VOZ, avisar, alTerminar: async () => { equipoVoz = await revisarEquipo(); a.evento('tuyo', 'Instalaste la voz que imita la tuya'); } }); instalarVoz.empezar(); },
+    'POST /api/voz/cancelar': () => instalarVoz?.cancelar(),
     'POST /api/voz/elegir': (b) => { if (!equipoVoz?.voces.some((v) => v.nombre === b.voz)) throw new ErrorRegla('Esa voz no está en Windows.'); a.guardar('voz:windows', b.voz); },
     'POST /api/mi-voz/borrar': () => { soloReal(); miVoz.borrar(); a.evento('tuyo', 'Borraste la grabación de tu voz'); },
     'POST /api/contenido/crear': (b) => { soloReal(); exigir(a, 'contenido'); ap.crearContenido(a, motor, b); },
@@ -223,7 +226,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
     enviarAprobada: async (n) => { try { await conCorreo().enviar(a, id(n), ap.registrarSalida); } finally { avisar(); } },
     senales: () => ({ claude: motor.conexion === 'lista' || (claude?.plan && !a.leer('espera')?.conexion) ? 'conectado' : a.leer('espera')?.conexion ? 'error' : 'falta', correo: correo?.estado.conectado ? 'conectado' : correo?.estado.error ? 'error' : 'falta', voz: (equipoVoz && !equipoVoz.clonar ? vozElegida(a) : miVoz.existe()) ? 'conectado' : 'falta' }),
     escuchar: (p = 0) => new Promise((ok, mal) => { http_.once('error', mal); http_.listen(p, '127.0.0.1', () => { puerto = http_.address().port; motor.iniciar(); if (a.nombre === 'real' && !equipoVoz && process.env.BIVOO_SIN_VOZ !== '1') revisarEquipo().then((e) => { equipoVoz = e; avisar(); }).catch((e) => console.error('Voz:', e.message)); correo?.recuperar().then(leerCorreo).catch(() => {}); relojCorreo = setInterval(() => leerCorreo().catch(() => {}), 3 * 60000); ok(`http://127.0.0.1:${puerto}/?llave=${token}`); }); }),
-    cerrar: () => new Promise((ok) => { cerrado = true; nav?.cerrar(); proc?.cerrar(); motor.parar(true); clearInterval(relojCorreo); clearTimeout(aviso); for (const r of oyentes) r.end(); http_.close(() => { for (const x of Object.values(almacenes)) x.cerrar(); ok(); }); http_.closeAllConnections(); }),
+    cerrar: () => new Promise((ok) => { cerrado = true; nav?.cerrar(); proc?.cerrar(); instalarVoz?.cancelar(); motor.parar(true); clearInterval(relojCorreo); clearTimeout(aviso); for (const r of oyentes) r.end(); http_.close(() => { for (const x of Object.values(almacenes)) x.cerrar(); ok(); }); http_.closeAllConnections(); }),
   };
 }
 module.exports = { crearServidor };

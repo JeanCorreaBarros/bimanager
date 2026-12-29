@@ -70,4 +70,4 @@ async function narrar(b, motor, { equipo = { clonar: true }, voz = '' } = {}) {
   const veloz = b.voz === 'rapida' || !equipo.clonar; motor ??= veloz ? (t) => rapida(t, voz) : latina; const clave = JSON.stringify([veloz ? voz || 'rapida' : 'latina', textos]); if (!cache.has(clave)) { const l = await motor(textos); if (cache.size > 20) cache.clear(); cache.set(clave, l); }
   return { audios: cache.get(clave) };
 }
-module.exports = { VOCES, MAX_GRABACION, narrar, latina, rapida, juzgar, revisarEquipo, miVoz };
+module.exports = { CARPETA, VOCES, MAX_GRABACION, narrar, latina, rapida, juzgar, revisarEquipo, miVoz };
