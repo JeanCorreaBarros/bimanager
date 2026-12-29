@@ -81,7 +81,7 @@ class Puerta {
     if (this.oficina) { this.oficina.avisar(); return; }
     const puerta = this, o = this.abrir({
       conCuenta: this.s.claude === 'cuenta',
-      sesion: { salir: () => { setTimeout(() => puerta.enFila(() => puerta.salir()), 50); }, panel: () => puerta.abrirEnlace(`${puerta.panel.url}/e/${encodeURIComponent(puerta.ficha.codigo)}`), ver: () => ({ empresa: puerta.ficha.empresa, codigo: puerta.ficha.codigo, usuario: puerta.s?.usuario.nombre, sinRed: puerta.sinRed, copiar: puerta.ficha.copiar, aviso: puerta.enlace?.aviso || '', personas: puerta.enlace?.personas || [] }) },
+      sesion: { salir: () => { setTimeout(() => puerta.enFila(() => puerta.salir()), 50); }, panel: () => puerta.abrirEnlace(`${puerta.panel.url}/e/${encodeURIComponent(puerta.ficha.codigo)}`), propia: () => puerta.s?.claude === 'cuenta', ver: () => ({ empresa: puerta.ficha.empresa, codigo: puerta.ficha.codigo, usuario: puerta.s?.usuario.nombre, sinRed: puerta.sinRed, copiar: puerta.ficha.copiar, aviso: puerta.enlace?.aviso || '', personas: puerta.enlace?.personas || [] }) },
     });
     this.urlOficina = await o.escuchar(); this.oficina = o; this.enlace = new Enlace({ panel: this.panel, oficina: o, copiar: this.ficha.copiar }); this.estado = 'abierta'; this.alCambiar(this.url);
   }

@@ -30,7 +30,7 @@ function tomar(a, px, entero) {
  * Con varios pisos se ven todos, o uno a la vez. En modo editar llega un solo piso.
  * alElegir(clave|null): tocaron a un agente. alMueble(id|null) y alMover(id, x, y): solo en modo editar.
  */
-export function crearOficina(donde, { alElegir = () => {}, alMueble = () => {}, alMover = () => {}, editar = false, logo = null } = {}) {
+export function crearOficina(donde, { alElegir = () => {}, alMueble = () => {}, alMover = () => {}, editar = false, logo: suLogo = null } = {}) {
   donde.classList.add('o3d'); const lienzo = h('canvas'), capa = h('div', 'o3d-nombres'), mando = h('div', 'o3d-mando'), niveles = h('div', 'o3d-pisos'); niveles.setAttribute('role', 'group'); niveles.setAttribute('aria-label', 'Piso que se ve'); donde.append(lienzo, capa, mando, niveles); lienzo.setAttribute('aria-hidden', 'true'); if (editar) donde.style.touchAction = 'none';
   let r; try { r = motor({ canvas: lienzo }); } catch { donde.replaceChildren(h('p', 'o3d-aviso', 'Este equipo no puede mostrar la oficina en 3D. Los agentes trabajan igual.')); const nada = () => {}; return { poner: nada, actualizar: nada, elegir: nada, cerrar: () => donde.replaceChildren(), inspeccionar: () => [] }; }
   const escena = new Scene(), cam = new OrthographicCamera(-1, 1, 1, -1, 0.1, 200), sol = luces(escena, 14), quieto = matchMedia('(prefers-reduced-motion: reduce)'), rayo = new Raycaster(), piso = new Plane(new Vector3(0, 1, 0), 0);
@@ -46,7 +46,7 @@ export function crearOficina(donde, { alElegir = () => {}, alMueble = () => {}, 
     const suelo = malla(new PlaneGeometry(W, D), mat(piso1), W / 2, 0, D / 2, false); suelo.rotation.x = -Math.PI / 2; sala.add(suelo);
     if (o.piso === 'madera') for (let y = 0.25; y < D; y += 0.25) { const l = malla(new PlaneGeometry(W, 0.012), mat('#c49c74'), W / 2, 0.002, y, false); l.rotation.x = -Math.PI / 2; sala.add(l); }
     sala.add(caja(W + P * 2, ALTO, P, muro, W / 2, 0, -P / 2, 0.04), caja(P, ALTO, D + P, muro, -P / 2, 0, D / 2, 0.04), caja(W, 0.09, 0.03, '#ffffff', W / 2, 0, 0.012, 0.01), caja(0.03, 0.09, D, '#ffffff', 0.012, 0, D / 2, 0.01));
-    if (logo && bajo) new TextureLoader().load(logo, (t) => { if (!vivo) return; t.colorSpace = SRGBColorSpace; const a = 0.42, w = (a * t.image.width) / t.image.height, p = new Mesh(new PlaneGeometry(w, a), new MeshBasicMaterial({ map: t, transparent: true })); p.position.set(0.02, 1.75, Math.min(D - w / 2 - 0.4, D * 0.72)); p.rotation.y = Math.PI / 2; sala.add(p); sucio = true; });
+    const suyo = suLogo; if (suyo && bajo) new TextureLoader().load(suyo, (t) => { if (!vivo || suyo !== suLogo || pisos[0]?.sala !== sala) return t.dispose(); t.colorSpace = SRGBColorSpace; const r = t.image.width / t.image.height, w = Math.min(1.95, 0.85 * r), a = w / r, p = new Mesh(new PlaneGeometry(w, a), new MeshBasicMaterial({ map: t, transparent: true })); p.position.set(0.02, 1.75, Math.min(D - w / 2 - 0.4, D * 0.72)); p.rotation.y = Math.PI / 2; sala.add(p); sucio = true; });
     for (const s of o.salas) {
       const f = malla(new PlaneGeometry(s.ancho, s.fondo), mat(PISOS[s.piso]?.[1] || piso1), s.x + s.ancho / 2, 0.004, s.y + s.fondo / 2, false); f.rotation.x = -Math.PI / 2; sala.add(f); if (s.muros === 'abierta') continue;
       for (const [lado, x0, y0, n, dx] of bordes(s)) {
@@ -160,6 +160,8 @@ export function crearOficina(donde, { alElegir = () => {}, alMueble = () => {}, 
   const mide = new ResizeObserver(encuadrar); mide.observe(donde); requestAnimationFrame(cuadro);
   return {
     poner,
+    /** Cambia el logo de la pared del primer piso. null: sin logo. */
+    logo(u) { if (u === suLogo) return; suLogo = u; if (pisos[0]) { construir(pisos[0], true); sucio = true; } },
     /** estado: { encendido, reunion, agentes: { clave: { verbo, titulo } }, entregas: [{ de, para, texto }], tablero: [[titulo, n]] } */
     actualizar(e) { estado = { agentes: {}, ...e }; for (const v of e.entregas || []) { const a = ag.get(v.de); if (a && ag.has(v.para) && !estado.agentes[v.de]?.verbo && !a.visitas.length && !quieto.matches) a.visitas.push(v); } const t = JSON.stringify(e.tablero || null); if (t !== JSON.stringify(tablero)) { tablero = e.tablero || null; pizarras(); } sucio = true; },
     elegir(id) { elegido = id; const a = ag.get(id); if (a && !editar && ver >= 0 && a.piso !== ver) irA(a.piso); marcar(); sucio = true; },

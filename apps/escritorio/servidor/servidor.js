@@ -29,7 +29,7 @@ function estado(a, motor, claude, correo, contenido, sesion) {
   for (const p of piezas) p.fallos = ap.fallosDe(a, p);
   const n = (sql) => a.uno(sql).n;
   return {
-    sesion: sesion?.ver() || null, fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null }, miVoz: miVoz.existe(), espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
+    sesion: sesion?.ver() || null, logo: a.leer('logo') ? `/logo-empresa.png?v=${a.leer('diseno')}` : !sesion || sesion.propia?.() ? '/logo.png' : null, fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null }, miVoz: miVoz.existe(), espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
     listas: a.todos("SELECT p.*, e.nombre empresa, e.contacto, e.canal FROM pieza p JOIN empresa e ON e.id=p.empresa_id WHERE p.estado IN ('aprobada','enviando') AND p.tipo IN ('mensaje','propuesta') ORDER BY p.id"), encendido: !!a.leer('encendido'), videos: contenido ? videos.lista(a, contenido) : [], carpetaContenido: contenido, dia: a.dia, carpeta: a.carpeta, ajustes: a.ajustes, enviadosHoy: ap.enviadosHoy(a), equipo: equipoDe(a), agentes: a.leer('agentes') || [], oficina: a.leer('oficina') || null, tareas, piezas,
     hechas: Object.fromEntries(a.todos("SELECT agente, COUNT(*) n FROM tarea WHERE estado='hecha' GROUP BY agente").map((x) => [x.agente, x.n])),
     empresas: a.todos('SELECT id,nombre,sector,web,estado,puntuacion,canal,motivo FROM empresa ORDER BY id'),
@@ -128,6 +128,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
         }
         const vid = /^\/api\/video\/(\d+)$/.exec(url.pathname); if (vid) return videos.servir(a, contenido, id(vid[1]), req, res, SEGURIDAD, url.searchParams.has('descargar'), Number(url.searchParams.get('pagina')) || 0);
         if (url.pathname === '/api/csv') { res.writeHead(200, { ...SEGURIDAD, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="bi-voomanager-${a.nombre}-${a.dia}.csv"` }); return res.end(a.csv()); }
+        if (url.pathname === '/logo-empresa.png') { const l = a.leer('logo'); if (!l) return json(404, { error: 'No existe.' }); res.writeHead(200, { ...SEGURIDAD, 'Content-Type': 'image/png' }); return res.end(Buffer.from(l, 'base64')); }
         const archivo = path.normalize(path.join(PUBLICO, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
         if (!archivo.startsWith(PUBLICO + path.sep) || !fs.existsSync(archivo) || !fs.statSync(archivo).isFile()) return json(404, { error: 'No existe.' });
         res.writeHead(200, { ...SEGURIDAD, 'Content-Type': TIPOS[path.extname(archivo)] || 'application/octet-stream' }); return fs.createReadStream(archivo).pipe(res);

@@ -136,3 +136,13 @@ test('se ve quién está activo ahora y dónde, sin correos en la app', async ()
   await n.salir(ent.llave); assert.deepEqual((await de('p@ejemplo.com')).donde, []); assert.equal(await n.presente(ent.llave), false);
   const l = await n.personas(equipo); assert.equal(l.find((x) => x.yo).nombre, equipo.nombre); assert.ok(!JSON.stringify(l).includes('@')); assert.ok(!(await n.usuarios(otra)).some((x) => x.id === equipo.id), 'cada empresa ve solo su gente');
 });
+test('cada empresa sube su logo; solo lo cambia quien la dirige y solo ella lo recibe', async () => {
+  const d = await import('../lib/diseno.js'), { readFileSync } = await import('node:fs'), png = 'data:image/png;base64,' + readFileSync(new URL('../public/logo.png', import.meta.url)).toString('base64');
+  const jefe = await yo(A, 'd@ejemplo.com'), ajeno = await yo(B, 'd@ejemplo.com'), trabaja = { ...jefe, rol: 'equipo' };
+  assert.equal((await d.marca(jefe)).logo, null); assert.equal((await d.marca(maestro)).logo, '/logo.png');
+  assert.throws(() => d.guardarLogo(trabaja, png), /no permite/);
+  for (const malo of ['hola', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,' + Buffer.alloc(100).toString('base64')]) assert.throws(() => d.guardarLogo(jefe, malo), /no se pudo leer/);
+  await d.guardarLogo(jefe, png); assert.match((await d.marca(jefe)).logo, /\/logo\?v=\d+$/); assert.equal((await d.marca(ajeno)).logo, null);
+  assert.equal('data:image/png;base64,' + (await d.disenoApp(jefe)).logo, png); assert.equal((await d.disenoApp(ajeno)).logo, null);
+  await d.guardarLogo(jefe, ''); assert.equal((await d.disenoApp(jefe)).logo, null);
+});

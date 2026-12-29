@@ -143,8 +143,9 @@ function verOficina(main) {
   const elegir = (id) => { elegido = id; oficina.elegir(id); if (id) pes = 'equipo'; firma = null; poner(); };
   const tabs = h('div', { class: 'pestanas', role: 'tablist' }, [['chat', 'Directora'], ['equipo', 'Equipo'], ['registro', 'Actividad']].map(([k, t]) => h('button', { type: 'button', role: 'tab', 'data-p': k, onclick: () => { pes = k; firma = null; poner(); } }, t)));
   main.append(escena, h('aside', { class: 'lado', 'aria-label': 'Equipo' }, tabs, rollo, decir));
-  const of = crearOficina(plano, { alElegir: (id) => elegir(id && id === elegido ? null : id), logo: '/logo.png' }); let armada = '', visto = null;
+  const of = crearOficina(plano, { alElegir: (id) => elegir(id && id === elegido ? null : id), logo: S.logo }); let armada = '', visto = null;
   oficina = { elegir: of.elegir, inspeccionar: of.inspeccionar, actualizar() {
+    of.logo?.(S.logo);
     const f = JSON.stringify([S.oficina, S.agentes]); if (f !== armada) { armada = f; const l = equipoCon(S.agentes); of.poner(conPuestos(S.oficina || oficinaBase(), l.map((a) => a.clave)), l); }
     const max = S.eventos.at(-1)?.id || 0, entregas = visto == null ? [] : S.eventos.filter((e) => e.id > visto && Date.now() - Date.parse(e.fecha) < 8000 && ['entrega', 'devuelta'].includes(e.tipo) && e.agente && e.para).map((e) => ({ de: e.agente, para: e.para, texto: e.tipo === 'devuelta' ? 'Hay que corregir esto' : 'Te paso este trabajo' })); visto = max;
     const en = (...e) => S.empresas.filter((x) => e.includes(x.estado)).length;
@@ -398,6 +399,7 @@ function pintar() {
   $('#aviso-modo').textContent = real() ? 'Nada se envía sin ti' : 'Empresas ficticias, nada se envía'; $('#pasar-dia').hidden = real();
   const cl = $('#claude'), k = S.encendido && (S.claude.conexion || (S.espera?.conexion ? 'falla' : null)); cl.hidden = !real() || !k; cl.className = k || ''; cl.textContent = { conectando: 'Conectando con tu Claude…', lista: 'Claude conectado', falla: 'Sin conexión con Claude' }[k] || '';
   const s = S.sesion; $('#sesion').hidden = !s; if (s) { const t = $('#sesion span'); t.textContent = s.sinRed ? 'Sin conexión con el panel' : s.aviso || s.empresa; t.title = `${s.usuario}, ID ${s.codigo}${s.copiar === false ? '. No se copian datos al panel' : ''}`; t.className = s.sinRed || s.aviso ? 'mal' : ''; }
+  { const i = $('header h1 img'), t = $('header h1 span'), suyo = S.logo !== '/logo.png'; i.hidden = !S.logo; if (S.logo && i.getAttribute('src') !== S.logo) { i.src = S.logo; i.removeAttribute('width'); i.removeAttribute('height'); } i.alt = suyo ? S.sesion?.empresa || '' : 'Bi-voo'; t.textContent = S.logo ? (suyo ? '' : 'Manager') : S.sesion?.empresa || ''; }
   $('#dia').textContent = fecha(S.dia); $('#pasar-dia').disabled = !S.empresas.length || S.tareas.length > 0; $('#pasar-dia').title = S.tareas.length ? 'Espera a que el equipo termine' : 'Llegan respuestas simuladas y vencen los seguimientos';
   $('#encender').setAttribute('aria-checked', S.encendido); $('#encender span').textContent = S.encendido ? 'Encendida' : 'Apagada';
   oficina?.actualizar(S); vista(); if ($('#ficha').open) pintarFicha();

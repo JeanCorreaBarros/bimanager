@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS diseno(
   empresa_id uuid PRIMARY KEY REFERENCES empresa(id), oficina jsonb, agentes jsonb NOT NULL DEFAULT '[]', version int NOT NULL DEFAULT 1,
   cambiado_por text NOT NULL DEFAULT '', actualizado timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE diseno ADD COLUMN IF NOT EXISTS logo bytea;
 -- Lo que entregan los agentes propios. Es solo para leer: no se envía ni se publica.
 CREATE TABLE IF NOT EXISTS informe(
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, empresa_id uuid NOT NULL REFERENCES empresa(id), externo text NOT NULL,
