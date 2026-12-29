@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { q, tx } from './db.js';
 import { Aviso, limpiarCodigo } from './seguridad.js';
 import { ajustarEquipos, anotar, exigir, soloMaestro } from './negocio.js';
-import { OPCIONES } from './opciones.js';
+import { OPCIONES, enFrase } from './opciones.js';
 const entero = (min, max) => z.coerce.number().int().min(min).max(max);
 const PLAN = z.object({ nombre: z.string().trim().min(2).max(40), descripcion: z.string().trim().max(160).default(''), equipos: entero(1, 50), usuarios: entero(1, 500), agentes: entero(0, 12), permisos: z.object(Object.fromEntries(OPCIONES.map(([k]) => [k, z.boolean().default(false)]))) });
 const MAL = { nombre: 'El nombre va de 2 a 40 letras.', descripcion: 'La descripción va hasta 160 letras.', equipos: 'Los computadores van de 1 a 50.', usuarios: 'Los usuarios van de 1 a 500.', agentes: 'Los agentes propios van de 0 a 12.' };
@@ -20,7 +20,7 @@ export const seVe = (plan, k, app) => usa(plan, k) && plan.opciones?.[k]?.[app] 
 const estadoOpcion = (plan, k) => (!incluye(plan, k) ? 'no' : usa(plan, k) ? 'si' : 'apagada');
 /** El plan como lo reciben la app y la guía. */
 export const resumenPlan = (plan, app, trabajan = 0) => ({ nombre: plan.nombre, equipos: plan.equipos, usuarios: plan.usuarios, agentes: plan.agentes, trabajan, ensenar: usa(plan, 'ensenar'), opciones: Object.fromEntries(OPCIONES.map(([k]) => [k, estadoOpcion(plan, k)])), ocultas: OPCIONES.filter(([k, , , x]) => x.ver?.includes(app) && plan.opciones?.[k]?.[app] === false).map(([k]) => k) });
-export const exigirPlan = (plan, k) => { if (!incluye(plan, k)) throw new Aviso(`Tu plan ${plan.nombre} no incluye: ${OPCIONES.find(([c]) => c === k)[1].toLowerCase()}.`, 403); if (!usa(plan, k)) throw new Aviso(`Tu empresa apagó: ${OPCIONES.find(([c]) => c === k)[1].toLowerCase()}. Se enciende en Opciones de las apps.`, 403); };
+export const exigirPlan = (plan, k) => { if (!incluye(plan, k)) throw new Aviso(`Tu plan ${plan.nombre} no incluye: ${enFrase(OPCIONES.find(([c]) => c === k)[1])}.`, 403); if (!usa(plan, k)) throw new Aviso(`Tu empresa apagó: ${enFrase(OPCIONES.find(([c]) => c === k)[1])}. Se enciende en Opciones de las apps.`, 403); };
 
 export async function planes(yo) { soloMaestro(yo); return q('SELECT p.*,(SELECT count(*)::int FROM empresa e WHERE e.plan_id=p.id) empresas FROM plan p ORDER BY p.orden,p.nombre'); }
 /** Al cambiar un plan, las apps de esas empresas reciben el cambio y sobran o faltan computadores en el acto. */

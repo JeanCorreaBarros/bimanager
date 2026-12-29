@@ -41,7 +41,8 @@ test('al enseñar se guardan los pasos y nunca lo secreto', async () => {
 });
 test('en WhatsApp solo mira cuando se lo piden y deja un borrador', async () => {
   const d = falso({}), n = new Navegador({ driver: d }), o = { yo: { nombre: 'Ana', oficio: 'x' }, empresa: { nombre: 'E' }, servicios: [], pensar: async (x) => { assert.equal(x.imagen, 'aW1n'); return { entendido: 'Pide precio', respuesta: 'Hola' }; } };
-  await assert.rejects(n.responderChat(o), /Abre primero/); d.u = 'https://web.whatsapp.com/'; assert.equal((await n.responderChat(o)).respuesta, 'Hola'); assert.deepEqual(d.hechos, []);
+  await assert.rejects(n.responderChat(o), /Abre primero/); d.u = 'https://web.whatsapp.com/'; d.foto = async (parte) => { assert.equal(parte, '#main', 'la lista de chats no se mira'); return d.chat ? 'aW1n' : 'falta'; };
+  await assert.rejects(n.responderChat({ ...o, pensar: () => assert.fail('sin chat abierto no se consulta a Claude') }), /ningún chat abierto/); d.chat = true; assert.equal((await n.responderChat(o)).respuesta, 'Hola'); assert.deepEqual(d.hechos, []);
 });
 test('la carpeta: crea, no reemplaza, no sale de ella', () => {
   const c = fs.mkdtempSync(path.join(os.tmpdir(), 'bivoo-carpeta-')); assert.deepEqual(carpetas.guardar(c, { carpetas: ['Clientes/Cali'], archivos: [{ nombre: 'Clientes/lista.csv', texto: 'a,=1+1' }] }), [path.join('Clientes', 'Cali'), path.join('Clientes', 'lista.csv')]);

@@ -29,13 +29,13 @@ export function guia({ en, empresa = '', codigo = '', rol = '', plan = null, age
   if (en === 'maestro') return { mapa: [['Panel maestro', 'Tú', true], ['Planes', cta(planes.length, 'plan', 'planes'), planes.length > 0], ['Empresas', cta(empresas, 'empresa', 'empresas'), empresas > 0], ['Sus apps', 'Computador y celular', empresas > 0]], grupos: [
     { titulo: 'Tu panel maestro', temas: [
       T('orden', 'Cómo se decide qué puede usar una empresa', 'Hay tres pasos, y cada uno solo puede quitar o dar dentro del anterior.', { pasos: ['El plan dice qué opciones trae y cuántos computadores, usuarios y agentes permite.', 'En la ficha de cada empresa puedes regalar una opción que su plan no trae o bloquear una que sí trae. Lo tuyo manda.', 'La empresa, desde su panel, apaga u oculta en sus apps lo que tiene permitido. Nunca puede encender algo que su plan o tú no le dieron.'], va: { maestro: '/maestro' } }),
-      T('planes', 'Tus planes ahora mismo', planes.map((p) => `${p.nombre}: ${cta(p.equipos, 'computador', 'computadores')}, ${cta(p.usuarios, 'usuario', 'usuarios')}, ${cta(p.agentes, 'agente propio', 'agentes propios')}. Lo tienen ${cta(p.empresas, 'empresa', 'empresas')}. No incluye: ${juntar(OPCIONES.filter(([k]) => !p.permisos[k]).map(([, t]) => t.toLowerCase())) || 'nada, lo trae todo'}.`), { va: { maestro: '/maestro/planes' } }),
+      T('planes', 'Tus planes ahora mismo', planes.map((p) => `${p.nombre}: ${cta(p.equipos, 'computador', 'computadores')}, ${cta(p.usuarios, 'usuario', 'usuarios')}, ${cta(p.agentes, 'agente propio', 'agentes propios')}. Lo tienen ${cta(p.empresas, 'empresa', 'empresas')}. No incluye: ${juntar(OPCIONES.filter(([k]) => !p.permisos[k]).map(([, t]) => enFrase(t))) || 'nada, lo trae todo'}.`), { va: { maestro: '/maestro/planes' } }),
       T('crear', 'Crear una empresa', 'Solo se crean aquí. La app nunca puede crear empresas.', { pasos: ['Escribe el nombre, el plan y quién la dirige.', 'Copia el ID y el enlace de invitación, y mándaselos.', 'Esa persona crea su contraseña e instala la app con su ID.'], va: { maestro: '/maestro/nueva' } }),
       T('desactivar', 'Desactivar una empresa', 'Sus usuarios dejan de entrar y sus apps se bloquean al conectarse. Los datos se conservan. Si la activas otra vez, todo vuelve.', { va: { maestro: '/maestro' } }),
       T('bajar', 'Si una empresa baja de plan', 'Los computadores que sobran pasan a solo consulta, empezando por los últimos. Los agentes propios de más quedan en pausa y las opciones que no trae se apagan. Nada se borra.'),
     ] },
   ] };
-  const propios = agentes.filter((a) => a.propio), pl = plan || { nombre: '', equipos: 1, trabajan: 1 }, si = (k) => est(k) === 'si', listar = (e) => juntar(OPCIONES.filter(([k]) => est(k) === e).map(([, t]) => t.toLowerCase()));
+  const propios = agentes.filter((a) => a.propio), pl = plan || { nombre: '', equipos: 1, trabajan: 1 }, si = (k) => est(k) === 'si', listar = (e) => juntar(OPCIONES.filter(([k]) => est(k) === e).map(([, t]) => enFrase(t)));
   return {
     mapa: [['Tu panel', plan ? `${empresa}, ${codigo}` : 'Sin conectar', !!plan], ['Computadores', plan ? `${pl.trabajan} de ${pl.equipos} trabajando` : 'Solo este', pl.trabajan > 0], ['Agentes', cta(agentes.length, 'agente', 'agentes'), agentes.length > 0], ['Tú apruebas', 'Nada sale sin tu clic', true]],
     grupos: [
@@ -80,6 +80,8 @@ export function guia({ en, empresa = '', codigo = '', rol = '', plan = null, age
     ].filter(Boolean).map((g) => ({ ...g, temas: g.temas.filter(Boolean) })),
   };
 }
+/** Nombre de una opción dentro de una frase: «Ayuda con WhatsApp» pasa a «ayuda con WhatsApp». */
+export const enFrase = (t) => t[0].toLowerCase() + t.slice(1);
 const plano = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** Temas que contienen todas las palabras buscadas. */
 export function buscarEnGuia(g, texto) {

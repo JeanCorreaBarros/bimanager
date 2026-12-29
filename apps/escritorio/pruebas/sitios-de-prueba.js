@@ -1,6 +1,6 @@
 'use strict';
 // Un buscador de imágenes y un correo inventados. Solo existen dentro de la prueba: nada sale a internet ni se envía.
-const zlib = require('node:zlib');
+const zlib = require('node:zlib'), fs = require('node:fs'), path = require('node:path');
 const BUSCA = 'https://buscador.example.com/', CORREO = 'https://correo.example.com/', YO = 'yo@ejemplo.com';
 /** Un PNG liso de verdad. */
 function png(lado, [r, g, b]) { const t = (n, d) => { const c = Buffer.alloc(12 + d.length); c.writeUInt32BE(d.length); c.write(n, 4); d.copy(c, 8); c.writeUInt32BE(zlib.crc32(c.subarray(4, 8 + d.length)), 8 + d.length); return c; }, i = Buffer.alloc(13); i.writeUInt32BE(lado); i.writeUInt32BE(lado, 4); i[8] = 8; i[9] = 2; const f = Buffer.concat([Buffer.from([0]), ...Array(lado).fill(Buffer.from([r, g, b]))]); return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), t('IHDR', i), t('IDAT', zlib.deflateSync(Buffer.concat(Array(lado).fill(f)))), t('IEND', Buffer.alloc(0))]); }
@@ -10,7 +10,7 @@ const enviados = [];
 async function responder(q) {
   const u = new URL(q.url), html = (x) => new Response(x, { headers: { 'content-type': 'text/html; charset=utf-8' } });
   if (u.host === 'buscador.example.com') {
-    if (u.pathname.endsWith('.png')) return new Response(png(300, u.pathname.includes('logo') ? [123, 54, 240] : [200, 200, 200]), { headers: { 'content-type': 'image/png' } });
+    if (u.pathname.endsWith('.png')) return new Response(u.pathname.includes('logo') ? fs.readFileSync(path.join(__dirname, '../publico/logo.png')) : png(300, [200, 200, 200]), { headers: { 'content-type': 'image/png' } });
     if (u.pathname === '/manual.pdf') return new Response('%PDF-1.4 prueba', { headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="manual de marca.pdf"' } });
     if (u.pathname === '/buscar') { const t = (u.searchParams.get('q') || '').replace(/[<>&"]/g, ''); return html(H('Imágenes', `${FORMA}<h1>Imágenes de ${t}</h1><figure><img src="/gato.png" alt="Gato gris"><figcaption>Gato gris</figcaption></figure><figure><img src="/logo.png" alt="Logo de Bi-voo"><figcaption>Logo de Bi-voo</figcaption></figure><p><a href="/manual.pdf">Descargar manual de marca</a>`)); }
     return html(H('Buscador', `<h1>Buscador</h1>${FORMA}`));

@@ -43,6 +43,17 @@ En **Ajustes > Correo de la empresa** escribe la contraseña de tu correo y puls
 
 Los videos son verticales (1080 x 1920), con voz en español y música propia. Hay tres músicas (animada, tranquila y moderna) y los cambios de escena siguen su pulso. Los textos y dibujos van en el cuadrado del centro, para que se vean completos aunque la red recorte. En Contenido, **Crear de nuevo** rehace un video con otra música o con tu voz nueva. La voz imita una grabación tuya: grábala una vez en Contenido, en «Tu voz». Lo que dice se cambia en Por aprobar. Se crean en este computador sin pagar servicios.
 
+## Navegador, WhatsApp y procesos enseñados
+Los permisos de cada agente se dan en el panel, en su ficha: carpeta, WhatsApp y enlaces. Sin permiso, no entra.
+- **Navegador** es aparte de tu Chrome: inicias sesión una vez en cada sitio y la app no guarda esas claves.
+- **Preparar respuesta** mira solo el chat de WhatsApp abierto y deja un texto. La lista con tus otros chats no se envía a Claude. Tú pegas y envías.
+- **Enseñar nueva función** graba tus pasos dentro de este navegador, no en el resto del computador. Lo que escribes en campos de clave no se graba.
+- El agente repite esos pasos en los enlaces permitidos. Puede crear carpetas, guardar imágenes, bajar archivos y adjuntarlos. Antes de subir, enviar o publicar te pide permiso y te muestra a quién y qué.
+- La app no garantiza que un sitio deje iniciar sesión en este navegador: eso lo decide cada sitio.
+
+## Consumo de Claude
+**Consumo** muestra los tokens de cada agente por tarea, día, semana, mes y año. Son tokens, no dinero.
+
 ## Tus datos
 Están en `C:\Users\<usuario>\Bi-vooManager-datos`, fuera de OneDrive y de este código, con una copia al día.
 

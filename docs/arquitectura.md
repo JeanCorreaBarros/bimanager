@@ -23,6 +23,17 @@
 - Las claves de Claude y del correo quedan cifradas en el computador donde se escriben. El panel solo sabe si están conectadas.
 - La cuenta de Claude del dueño del sistema solo sirve para su propia empresa. Las demás usan su propia clave.
 
+## Planes, opciones y guía
+- Una opción pasa por tres pasos: el plan y los extras del maestro la permiten, la empresa la enciende y luego elige en qué app se ve. Cada paso solo puede quitar, nunca dar algo que el anterior no permite. La lista está en `compartido/oficina/guia.js`.
+- La guía de uso sale de ese mismo archivo y de los datos de la empresa. Por eso cambia sola con el plan, las opciones y los agentes.
+- El consumo de Claude se anota en cada computador y el panel suma los totales.
+
+## Agentes de chat
+Cada uno tiene un ID `ch_…`, un enlace y un código para la web. El manual por tipo de sitio está en el panel, en Chats. Solo aparece en los sitios autorizados.
+- Las preguntas rápidas se contestan al instante con el texto que escribió la empresa.
+- Lo demás lo redacta el agente en un computador encendido y espera a que una persona pulse Enviar. La base de datos no acepta una respuesta enviada sin esa persona.
+- Las conversaciones se borran a los 90 días.
+
 ## Para crecer
 - **App nueva:** su carpeta en `apps/`, con sus dependencias y pruebas, conectada como dice `conexion.md`. Se agrega su trabajo a `.github/workflows/pruebas.yml`.
 - **Código compartido:** solo cuando dos apps lo necesiten de verdad, en `paquetes/`.

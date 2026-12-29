@@ -93,7 +93,7 @@ export function EditorOficina({ oficina, equipo, version, volver }) {
 
 /* ---------- Ficha para configurar un agente ---------- */
 const Opciones = ({ titulo, name, valor, opciones, alCambiar, children }) => <fieldset className="min-w-0"><legend className="mb-2 font-bold">{titulo}</legend><div className="flex flex-wrap gap-2">{opciones.map(([k, t]) => <label key={k} className="cursor-pointer"><input type="radio" name={name} value={k} checked={valor === k} onChange={() => alCambiar(k)} className="peer sr-only" />{children(k, t)}</label>)}</div></fieldset>;
-const pastilla = 'inline-flex min-h-11 items-center rounded-full bg-lila px-4 font-bold transition-colors peer-checked:bg-marca peer-checked:text-white peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-marca hover:bg-lila2';
+const pastilla = 'inline-flex min-h-11 items-center rounded-full bg-lila px-4 font-bold transition-colors peer-checked:bg-marca peer-checked:text-white peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-marca hover:bg-lila2 peer-checked:hover:bg-marca';
 const REDES = /(^|\.)(whatsapp|instagram|facebook|messenger|threads|tiktok|linkedin|x|twitter|youtube)\.(com|net)$/;
 /** Qué puede usar el agente en el computador donde trabaja. */
 function Permisos({ a, permisos }) {

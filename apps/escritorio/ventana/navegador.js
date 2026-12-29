@@ -49,7 +49,12 @@ module.exports = function crear(ventana) {
     async leer(o) { for (let i = 0; ; i++) try { const r = await pedir('leer', o); if (r) return r; throw new Error('La página no se pudo leer.'); } catch (e) { if (i > 1) throw e; await quieta(); } },
     async hacer(d) { let r; try { r = await pedir('hacer', d); } catch { r = 'hecho'; } await quieta(); return r; }, // si el clic cambió de página, no alcanza a responder
     grabar(si) { grabando = si; if (vista) pedir('grabar', si).catch(() => {}); },
-    async foto() { if (!vista?.getVisible()) return null; let i = null; for (let k = 0; k < 3 && !i; k++) try { const x = await vista.webContents.capturePage(); if (!x.isEmpty()) i = x; } catch { await pausa(300); } if (!i) return null; return (i.getSize().width > 1400 ? i.resize({ width: 1400 }) : i).toJPEG(80).toString('base64'); },
+    /** Con un selector, solo esa parte de la página. Si no está a la vista devuelve 'falta': nunca se toma la pantalla entera en su lugar. */
+    async foto(parte) {
+      if (!vista?.getVisible()) return null; let i = null, r;
+      if (parte) { r = await vista.webContents.executeJavaScriptInIsolatedWorld(7, [{ code: `(()=>{const e=document.querySelector(${JSON.stringify(parte)});if(!e)return null;const r=e.getBoundingClientRect(),x=Math.max(0,Math.ceil(r.left)),y=Math.max(0,Math.ceil(r.top));return{x,y,width:Math.floor(Math.min(innerWidth,r.right))-x,height:Math.floor(Math.min(innerHeight,r.bottom))-y}})()` }]); if (!r || r.width < 80 || r.height < 80) return 'falta'; }
+      for (let k = 0; k < 3 && !i; k++) try { const x = await vista.webContents.capturePage(r); if (!x.isEmpty()) i = x; } catch { await pausa(300); } if (!i) return null; return (i.getSize().width > 1400 ? i.resize({ width: 1400 }) : i).toJPEG(80).toString('base64');
+    },
     marco({ x, y, w, h, ver }) { if (!ver) return vista?.setVisible(false); const v = abrirVista(), z = ventana().webContents.getZoomFactor(); v.setBounds({ x: Math.round(x * z), y: Math.round(y * z), width: Math.max(1, Math.round(w * z)), height: Math.max(1, Math.round(h * z)) }); v.setVisible(true); },
     atras() { const h = vista?.webContents.navigationHistory; if (h?.canGoBack()) h.goBack(); }, recargar() { vista?.webContents.reload(); },
     cerrar() { limite = null; grabando = false; yo.destino = null; vista?.setVisible(false); },
