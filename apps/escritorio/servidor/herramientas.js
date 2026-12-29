@@ -14,9 +14,9 @@ function encargar(a, tipo, titulo, { empresa = null, datos = {}, de = null, agen
   if (de && de !== agente) a.evento('entrega', titulo, { agente: de, para: agente, empresa });
 }
 
-/** Da un trabajo a un agente propio de la empresa. */
+/** Da un trabajo a un agente propio, o a uno de los nueve con permisos o funciones nuevas. */
 function encargarPropio(a, quien, texto, de = null) {
-  const x = equipoDe(a).find((e) => e.propio && e.id === quien); texto = String(texto || '').trim().slice(0, 1000); if (!x || !texto) return null;
+  const x = equipoDe(a).find((e) => e.encargos && e.id === quien); texto = String(texto || '').trim().slice(0, 1000); if (!x || !texto) return null;
   encargar(a, 'encargo', texto.split('\n')[0].slice(0, 120), { datos: { texto }, agente: x.id, de }); return x;
 }
 

@@ -1,7 +1,7 @@
 // Puerta de la app de escritorio. Cada pedido lleva su llave; si la empresa está desactivada responde bloqueada: true.
 import { z } from 'zod';
 import * as n from '../../../../lib/negocio.js';
-import { disenoApp, informes } from '../../../../lib/diseno.js';
+import { disenoApp, guardarFuncion, informes } from '../../../../lib/diseno.js';
 import { Aviso, huella } from '../../../../lib/seguridad.js';
 import { ipDe } from '../../../../lib/sesion.js';
 const t = (max, min = 0) => z.string().trim().min(min).max(max), senal = z.enum(['conectado', 'falta', 'error']).optional(), meta = z.tuple([z.number().int().min(0).max(9999), z.number().int().min(0).max(9999)]).optional();
@@ -10,6 +10,7 @@ const FORMAS = {
   entrar: z.object({ codigo: t(20, 1), correo: t(200, 1), clave: z.string().min(1).max(200), marca: t(200, 16), equipo: t(80, 1), tipo: z.enum(['escritorio', 'movil']).default('escritorio') }),
   latido: z.object({ claude: senal, correo: senal, voz: senal }),
   diseno: z.object({}), informes: z.object({}),
+  aprender: z.object({ clave: t(20, 2), nombre: t(80, 3), para: t(300).default(''), pasos: z.array(z.record(z.string(), z.unknown())).min(1).max(60) }), // el detalle de cada paso lo revisa guardarFuncion
   tomar: z.object({}), aprobadas: z.object({}), salir: z.object({}),
   terminar: z.object({ id: z.union([z.string(), z.number()]).transform(String), estado: z.enum(['hecha', 'fallo']), resultado: t(2000) }),
   enviada: z.object({ externo }),
@@ -37,11 +38,11 @@ const HACER = {
 };
 // Lo que puede hacer cualquier sesión, también la del celular. Cada función revisa los permisos de la persona.
 Object.assign(HACER, {
-  diseno: (s) => disenoApp(s), informes: async (s) => ({ informes: await informes(s) }), oficina: (s) => n.oficina(s), clientes: async (s, d) => ({ clientes: await n.clientes(s, d) }), piezas: async (s) => ({ piezas: await n.piezas(s) }), ordenes: async (s) => ({ ordenes: await n.ordenes(s) }),
+  diseno: (s) => disenoApp(s), aprender: async (s, { clave, ...f }) => { await guardarFuncion(s, clave, f); }, informes: async (s) => ({ informes: await informes(s) }), oficina: (s) => n.oficina(s), clientes: async (s, d) => ({ clientes: await n.clientes(s, d) }), piezas: async (s) => ({ piezas: await n.piezas(s) }), ordenes: async (s) => ({ ordenes: await n.ordenes(s) }),
   ordenar: async (s, d) => { await n.ordenar(s, d.texto); }, cancelar: async (s, d) => { await n.cancelarOrden(s, d.id); },
   decidir: async (s, d) => { await n.decidir(s, d.id, d.aprobar, { asunto: d.asunto, cuerpo: d.cuerpo, antes: d.leido && huella(d.leido.asunto + '\n' + d.leido.cuerpo) }); },
 });
-const LIBRES = new Set(['latido', 'diseno', 'informes', 'salir', 'oficina', 'clientes', 'piezas', 'ordenes', 'ordenar', 'cancelar', 'decidir']), MAX = 2_000_000, dar = (o, status = 200) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store' } });
+const LIBRES = new Set(['latido', 'diseno', 'aprender', 'informes', 'salir', 'oficina', 'clientes', 'piezas', 'ordenes', 'ordenar', 'cancelar', 'decidir']), MAX = 2_000_000, dar = (o, status = 200) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store' } });
 export async function POST(p, { params }) {
   try {
     const { accion } = await params; if (!Object.hasOwn(FORMAS, accion)) return dar({ error: 'No existe.' }, 404);

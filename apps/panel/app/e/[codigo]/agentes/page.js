@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { oficina, usuarios } from '../../../../lib/negocio.js';
-import { diseno, informes, verLogo } from '../../../../lib/diseno.js';
+import { diseno, funciones, informes, verLogo } from '../../../../lib/diseno.js';
 import { puede, ROLES } from '../../../../lib/permisos.js';
 import { deEmpresa } from '../../../../lib/sesion.js';
 import { ordenar } from '../../../acciones';
@@ -10,11 +10,11 @@ import { OficinaViva } from '../../../oficina3d';
 import { Cabecera, encendido, hace } from '../../../ui';
 export const metadata = { title: 'Agentes' };
 export default async function P({ params }) {
-  const yo = await deEmpresa(params), [o, d, inf, gente] = await Promise.all([oficina(yo), diseno(yo), informes(yo), usuarios(yo)]), activos = gente.filter((u) => u.donde.length).length, on = encendido(o.equipo?.visto), b = `/e/${yo.codigo}/agentes`, dueno = puede(yo.rol, 'administrar'), manda = puede(yo.rol, 'ordenar');
+  const yo = await deEmpresa(params), [o, d, inf, gente, fun] = await Promise.all([oficina(yo), diseno(yo), informes(yo), usuarios(yo), funciones(yo)]), enseñados = new Set(fun.map((f) => f.clave)), activos = gente.filter((u) => u.donde.length).length, on = encendido(o.equipo?.visto), b = `/e/${yo.codigo}/agentes`, dueno = puede(yo.rol, 'administrar'), manda = puede(yo.rol, 'ordenar');
   const de = new Map(o.agentes.map((a) => [a.clave, a])), r = o.resumen?.datos, tablero = r ? [['Empresas', r.nuevas?.[0]], ['Mensajes', r.mensajes?.[0]], ['Reels', r.reels?.[0]], ['Reuniones', r.reuniones?.[0]]] : null, vivo = { encendido: on && o.agentes.some((a) => a.estado !== 'pausa'), agentes: Object.fromEntries(on ? o.agentes.filter((a) => a.estado === 'trabajando').map((a) => [a.clave, { verbo: 'Trabajando', titulo: a.tarea }]) : []) };
   const fichas = Object.fromEntries(d.equipo.map((a) => { const v = { ...de.get(a.clave), nombre: a.nombre, oficio: a.oficio }, suyos = inf.filter((x) => x.clave === a.clave).slice(0, 5), [t, tono] = E_AGENTE(v, on); return [a.clave, <div key={a.clave} className="mt-4 flex flex-col gap-4"><div><h2 className="text-[28px] leading-tight font-normal break-words">{a.nombre}</h2><p className="mt-1 mb-3 text-gris">{a.oficio}</p><Marca tono={tono}>{t}</Marca></div>
-    {dueno && <div><Link className="boton-claro" href={`${b}/${a.clave}`}>Configurar</Link></div>}
-    {a.propio && manda && <Formulario accion={ordenar} boton="Darle este trabajo" clase="boton-linea" className="flex flex-col gap-3"><input type="hidden" name="para" value={a.nombre} /><label className="flex flex-col gap-1.5"><span className="font-bold">Trabajo para {a.nombre}</span><textarea name="texto" required minLength={3} maxLength={900} rows={3} className="campo" /></label></Formulario>}
+    <div className="flex flex-wrap gap-2.5"><Link className="boton-claro" href={`${b}/${a.clave}/cerebro`}>Ver su cerebro</Link>{dueno && <Link className="boton-linea" href={`${b}/${a.clave}`}>Configurar</Link>}</div>
+    {(a.propio || a.enlaces?.length || a.carpeta || enseñados.has(a.clave)) && manda && <Formulario accion={ordenar} boton="Darle este trabajo" clase="boton-linea" className="flex flex-col gap-3"><input type="hidden" name="para" value={a.nombre} /><label className="flex flex-col gap-1.5"><span className="font-bold">Trabajo para {a.nombre}</span><textarea name="texto" required minLength={3} maxLength={900} rows={3} className="campo" /></label></Formulario>}
     {suyos.length > 0 && <div><h3 className="mb-2 text-lg">Trabajos entregados</h3><div className="flex flex-col gap-2">{suyos.map((x) => <Informe key={x.id} x={x} />)}</div></div>}
     <div><DeAgente sinTitulo a={v} on={on} eventos={o.actividad.filter((e) => e.agente === a.nombre || e.agente === de.get(a.clave)?.nombre).slice(0, 8)} /></div></div>]; }));
   return <><Refrescar cada={8} /><Cabecera titulo="Agentes" accion={<><Marca tono={on ? 'ok' : 'neutro'}>{on ? 'En vivo' : `Última señal: ${hace(o.equipo?.visto).toLowerCase()}`}</Marca>{dueno && <><Link className="boton-linea" href={`${b}/oficina`}>Editar oficina</Link><Link className="boton" href={`${b}/nuevo`}>Agregar agente</Link></>}</>}>Toca a un agente para ver qué hace o cambiarlo.</Cabecera>

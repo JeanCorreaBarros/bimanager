@@ -146,3 +146,10 @@ test('cada empresa sube su logo; solo lo cambia quien la dirige y solo ella lo r
   assert.equal('data:image/png;base64,' + (await d.disenoApp(jefe)).logo, png); assert.equal((await d.disenoApp(ajeno)).logo, null);
   await d.guardarLogo(jefe, ''); assert.equal((await d.disenoApp(jefe)).logo, null);
 });
+test('los permisos y las funciones los da quien dirige, y llegan solo a su app', async () => {
+  const d = await import('../lib/diseno.js'), jefe = await yo(A, 'd@ejemplo.com'), ajeno = await yo(B, 'd@ejemplo.com'), f = { nombre: 'Cotizar', para: 'Precios', pasos: [{ tipo: 'nota', nota: 'Pide el NIT' }, { tipo: 'pulsar', nombre: 'Nuevo' }] }, ag = { nombre: 'Ventas', oficio: 'Vende', instrucciones: '', color: '#d9534a', figura: 'suave', accesorio: 'nada' };
+  for (const url of ['http://x.com', 'https://localhost', 'https://192.168.0.1', 'javascript:alert(1)', 'https://a:b@x.com']) await assert.throws(() => d.guardarAgente(jefe, 'ventas', { ...ag, enlaces: [{ url, que: 'mirar' }] }), /Revisa los enlaces/, url);
+  await d.guardarAgente(jefe, 'ventas', { ...ag, whatsapp: true, enlaces: [{ url: 'https://tienda.example.com', que: 'mirar' }] }); assert.throws(() => d.guardarFuncion({ ...jefe, rol: 'equipo' }, 'ventas', f), /no permite/); await falla(d.guardarFuncion(jefe, 'nadie', f), /no existe/); assert.throws(() => d.guardarFuncion(jefe, 'ventas', { ...f, pasos: [] }), /al menos un paso/);
+  const antes = (await d.disenoApp(jefe)).version; await d.guardarFuncion(jefe, 'ventas', f); await falla(d.guardarFuncion(jefe, 'ventas', f), /ya tiene/); const x = await d.disenoApp(jefe); assert.ok(x.version > antes); assert.equal(x.funciones[0].pasos.length, 2); assert.equal(x.agentes.find((y) => y.clave === 'ventas').whatsapp, true); assert.equal((await d.disenoApp(ajeno)).funciones.length, 0);
+  await falla(d.olvidarFuncion(ajeno, x.funciones[0].id), /no existe/); await d.guardarFuncion(jefe, 'ventas', { ...f, nombre: 'Cotizar bien' }, x.funciones[0].id); assert.equal((await d.disenoApp(jefe)).funciones[0].nombre, 'Cotizar bien'); await d.olvidarFuncion(jefe, x.funciones[0].id); assert.equal((await d.disenoApp(jefe)).funciones.length, 0);
+});

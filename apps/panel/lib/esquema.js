@@ -133,6 +133,12 @@ CREATE TABLE IF NOT EXISTS diseno(
   cambiado_por text NOT NULL DEFAULT '', actualizado timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE diseno ADD COLUMN IF NOT EXISTS logo bytea;
+-- Lo que la empresa le enseña a cada agente: un nombre, para qué sirve y sus pasos en orden.
+CREATE TABLE IF NOT EXISTS funcion(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), empresa_id uuid NOT NULL REFERENCES empresa(id), clave text NOT NULL,
+  nombre text NOT NULL, para text NOT NULL DEFAULT '', pasos jsonb NOT NULL, quien text NOT NULL, creada timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS funcion_agente ON funcion(empresa_id, clave, creada);
 -- Lo que entregan los agentes propios. Es solo para leer: no se envía ni se publica.
 CREATE TABLE IF NOT EXISTS informe(
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, empresa_id uuid NOT NULL REFERENCES empresa(id), externo text NOT NULL,

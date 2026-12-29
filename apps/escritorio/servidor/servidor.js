@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { equipoDe } = require('./agentes');
+const { equipoDe } = require('./agentes'), { encargarPropio } = require('./herramientas');
 const { ErrorRegla } = require('./reglas');
 const { Almacen, sumarDias } = require('./almacen');
 const { Motor } = require('./motor');
@@ -16,19 +16,21 @@ const { estadoPlan } = require('./plan');
 const { fechasEntre } = require('./contenido');
 const ap = require('./aprobacion');
 const videos = require('./videos');
+const { Navegador, WHATSAPP } = require('./navegar'), { asistido } = require('./enlaces'), { revisarBase } = require('./carpetas'), { quien } = require('./cerebro');
 const { narrar, miVoz, MAX_GRABACION } = require('./voz');
 
 const PUBLICO = path.join(__dirname, '..', 'publico');
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png' };
 const SEGURIDAD = { 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' };
 
-function estado(a, motor, claude, correo, contenido, sesion) {
+function estado(a, motor, claude, correo, contenido, sesion, nav, base) {
   const tareas = a.todos("SELECT id,tipo,agente,empresa_id,titulo,estado,avance,duracion FROM tarea WHERE estado IN ('pendiente','en_curso') ORDER BY id");
   for (const t of tareas) t.avance = motor.avances.get(t.id) ?? t.avance;
   const piezas = a.todos("SELECT p.*, e.nombre empresa, e.contacto FROM pieza p LEFT JOIN empresa e ON e.id=p.empresa_id WHERE p.estado='por_aprobar' ORDER BY p.tipo<>'mensaje', p.id");
   for (const p of piezas) p.fallos = ap.fallosDe(a, p);
   const n = (sql) => a.uno(sql).n;
   return {
+    navegador: nav ? { ...nav.estado(), carpeta: base?.() || null, agentes: equipoDe(a).map((x) => ({ id: x.id, nombre: x.nombre, encargos: !!x.encargos, whatsapp: x.whatsapp, carpeta: x.carpeta, enlaces: x.enlaces.map((e) => ({ ...e, asistido: asistido(e.url) })), funciones: x.funciones.map((f) => ({ id: f.id, nombre: f.nombre, para: f.para })) })) } : null,
     sesion: sesion?.ver() || null, logo: a.leer('logo') ? `/logo-empresa.png?v=${a.leer('diseno')}` : !sesion || sesion.propia?.() ? '/logo.png' : null, fechas: fechasEntre(sumarDias(a.dia, -31), sumarDias(a.dia, 400)).map(({ dia, nombre, festivo }) => ({ dia, nombre, festivo })), modo: a.nombre, tope: a.tope, plan: estadoPlan(a), claude: { conexion: motor.conexion || null, plan: claude?.plan || null }, miVoz: miVoz.existe(), espera: a.leer('espera') || null, enfoque: a.leer('enfoque') || null, hablando: !!motor.hablando, uso: claude?.uso?.ventanas || null, correo: correo ? { ...correo.estado, firma: correo.firma(a) } : null,
     listas: a.todos("SELECT p.*, e.nombre empresa, e.contacto, e.canal FROM pieza p JOIN empresa e ON e.id=p.empresa_id WHERE p.estado IN ('aprobada','enviando') AND p.tipo IN ('mensaje','propuesta') ORDER BY p.id"), encendido: !!a.leer('encendido'), videos: contenido ? videos.lista(a, contenido) : [], carpetaContenido: contenido, dia: a.dia, carpeta: a.carpeta, ajustes: a.ajustes, enviadosHoy: ap.enviadosHoy(a), equipo: equipoDe(a), agentes: a.leer('agentes') || [], oficina: a.leer('oficina') || null, tareas, piezas,
     hechas: Object.fromEntries(a.todos("SELECT agente, COUNT(*) n FROM tarea WHERE estado='hecha' GROUP BY agente").map((x) => [x.agente, x.n])),
@@ -45,9 +47,9 @@ function estado(a, motor, claude, correo, contenido, sesion) {
 }
 
 /** almacenes: { real } en la app; { demo } solo en las pruebas. */
-function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = almacenes.real?.carpeta ? path.join(almacenes.real.carpeta, 'Contenido') : null, abrirCarpeta = null, redCorreo, sesion = null, conCuenta = true, token = crypto.randomBytes(24).toString('hex') }) {
+function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = almacenes.real?.carpeta ? path.join(almacenes.real.carpeta, 'Contenido') : null, abrirCarpeta = null, navegador = null, carpetaAgentes = null, elegirCarpeta = null, redCorreo, sesion = null, conCuenta = true, token = crypto.randomBytes(24).toString('hex') }) {
   const oyentes = new Set(); let aviso = null, puerto = 0, relojCorreo = null, cerrado = false;
-  const avisar = () => { if (cerrado) return; aviso ??= setTimeout(() => { aviso = null; const m = `data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion))}\n\n`; for (const r of oyentes) r.write(m); }, 60); };
+  const avisar = () => { if (cerrado) return; aviso ??= setTimeout(() => { aviso = null; const m = `data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion, nav, base))}\n\n`; for (const r of oyentes) r.write(m); }, 60); };
   const claude = almacenes.real?.carpeta ? new Claude(almacenes.real.carpeta, { conCuenta }) : null;
   const correo = almacenes.real?.carpeta ? new Correo(almacenes.real.carpeta, { boveda, red: redCorreo }) : null;
   // Un envío cortado a mitad no se repite: queda en duda para que decida la persona.
@@ -58,11 +60,26 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
   if (almacenes.real) motores.real = new MotorReal(almacenes.real, { alCambiar: avisar, cerebro: cerebro || new Cerebro(claude) });
   if (!motores[modo]) modo = Object.keys(motores)[0];
   const a = almacenes[modo], motor = motores[modo];
+  // El navegador y la carpeta se manejan con los permisos del panel: sin panel no existen.
+  const nav = navegador && sesion && a.nombre === 'real' ? new Navegador({ driver: navegador, avisar }) : null, base = carpetaAgentes && (() => a.leer('carpetaAgentes') || carpetaAgentes);
+  if (motores.real?.cerebro) { motores.real.cerebro.nav = nav; motores.real.cerebro.carpeta = base; }
+  const conNav = () => { if (!nav) throw new ErrorRegla('El navegador de los agentes necesita la app conectada al panel.'); return nav; }, deEquipo = (x) => { const e = equipoDe(a).find((y) => y.id === x); if (!e) throw new ErrorRegla('Ese agente no existe.'); return e; }, dirige = () => { if (sesion.ver().rol !== 'dueno') throw new ErrorRegla('Solo quien dirige la empresa puede enseñar funciones.', 403); };
   const soloReal = () => { if (a.nombre !== 'real') throw new ErrorRegla('Solo está en modo real.'); };
   const id = (v) => { const n = Number(v); if (!Number.isSafeInteger(n)) throw new ErrorRegla('Dato no válido.', 400); return n; };
 
   const RUTAS = {
     ...(sesion ? { 'POST /api/sesion/salir': () => sesion.salir(), 'POST /api/sesion/panel': () => sesion.panel() } : {}),
+    'POST /api/navegador/marco': (b) => { const n = (v) => Math.min(9999, Math.max(0, Number(v) || 0)); conNav().d.marco({ x: n(b.x), y: n(b.y), w: n(b.w), h: n(b.h), ver: b.ver === true }); return { bien: true, callado: true }; },
+    'POST /api/navegador/abrir': (b) => conNav().abrir(b.whatsapp ? WHATSAPP : String(b.url || '')),
+    'POST /api/navegador/atras': () => { conNav().libre(); nav.d.atras(); }, 'POST /api/navegador/recargar': () => { conNav().libre(); nav.d.recargar(); },
+    'POST /api/navegador/responder': (b) => conNav().responder(id(b.id), b.si), 'POST /api/navegador/detener': () => conNav().detener(),
+    'POST /api/navegador/ensenar': (b) => { conNav(); dirige(); const x = deEquipo(b.agente); if (!x.enlaces.some((e) => e.url === b.url)) throw new ErrorRegla('Primero dale ese enlace al agente desde el panel.'); return nav.ensenar({ ...b, agente: x.id }); },
+    'POST /api/navegador/terminar': () => conNav().terminarGrabacion(), 'POST /api/navegador/olvidar': () => conNav().olvidarGrabacion(),
+    'POST /api/navegador/aprender': async (b) => { conNav(); dirige(); const g = nav.grabando; if (!g?.lista) throw new ErrorRegla('Termina primero la grabación.'); const s = (v, n) => String(v || '').trim().slice(0, n), pasos = (Array.isArray(b.pasos) ? b.pasos : []).map((p) => g.pasos[p.i] && { ...g.pasos[p.i], ejemplo: p.sinEjemplo ? '' : g.pasos[p.i].ejemplo, nota: s(p.nota, 200) }).filter(Boolean); if (!pasos.length) throw new ErrorRegla('Deja al menos un paso.'); await sesion.aprender({ clave: g.agente, nombre: s(b.nombre, 80) || g.nombre, para: s(b.para, 300), pasos }); a.evento('tuyo', `Enseñaste a ${deEquipo(g.agente).nombre}: ${s(b.nombre, 80) || g.nombre}`); nav.olvidarGrabacion(); },
+    'POST /api/navegador/whatsapp': async (b) => { conNav(); const yo = deEquipo(b.agente); if (!yo.whatsapp) throw new ErrorRegla(`${yo.nombre} no tiene permiso para ver tu WhatsApp. Dáselo desde el panel.`, 403); const extra = [yo.instrucciones, ...yo.funciones.map((f) => `${f.nombre}: ${f.pasos.map((p) => p.nota).filter(Boolean).join('. ')}`)].filter(Boolean).join('\n'); return { borrador: await nav.responderChat({ yo, empresa: quien(a), servicios: a.ajustes.servicios, nota: b.nota, pensar: (o) => motor.cerebro.c.consultar({ ...o, datos: { ...o.datos, indicacionesDeLaEmpresa: extra } }) }) }; },
+    'POST /api/navegador/encargar': (b) => { conNav(); const x = encargarPropio(a, deEquipo(b.agente).id, b.texto); if (!x) throw new ErrorRegla('Escribe qué debe hacer.'); },
+    'POST /api/navegador/carpeta': async () => { if (!elegirCarpeta || !base) throw new ErrorRegla('Aquí no se puede elegir.'); const c = await elegirCarpeta(base()); if (!c) return; a.guardar('carpetaAgentes', revisarBase(c)); a.evento('tuyo', 'Cambiaste la carpeta de los agentes'); },
+    'POST /api/navegador/ver-carpeta': async () => { if (!abrirCarpeta || !base) throw new ErrorRegla('Aquí no se puede abrir.'); fs.mkdirSync(base(), { recursive: true }); await abrirCarpeta(base()); },
     'POST /api/encender': (b) => motor.encender(b.si === true),
     'POST /api/chat': (b) => { if (a.nombre === 'demo') demo.conversar(a, motor, b.texto); else motor.conversar(b.texto); },
     'POST /api/voz': (b) => narrar(b),
@@ -118,9 +135,9 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
       if (req.method === 'GET') {
         if (url.pathname === '/api/vivo') {
           res.writeHead(200, { ...SEGURIDAD, 'Content-Type': 'text/event-stream' });
-          res.write(`data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion))}\n\n`); oyentes.add(res); req.on('close', () => oyentes.delete(res)); return;
+          res.write(`data: ${JSON.stringify(estado(a, motor, claude, correo, contenido, sesion, nav, base))}\n\n`); oyentes.add(res); req.on('close', () => oyentes.delete(res)); return;
         }
-        if (url.pathname === '/api/estado') return json(200, estado(a, motor, claude, correo, contenido, sesion));
+        if (url.pathname === '/api/estado') return json(200, estado(a, motor, claude, correo, contenido, sesion, nav, base));
         const m = /^\/api\/empresa\/(\d+)$/.exec(url.pathname);
         if (m) {
           const e = a.empresa(id(m[1]));
@@ -147,7 +164,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
       const ruta = RUTAS[`${req.method} ${url.pathname}`];
       if (!ruta) return json(404, { error: 'No existe.' });
       if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(415, { error: 'Formato no válido.' });
-      let r; try { r = await ruta(await leerCuerpo(req)); } finally { avisar(); } json(200, r || { bien: true });
+      let r; try { r = await ruta(await leerCuerpo(req)); } finally { if (!r?.callado) avisar(); } json(200, r || { bien: true });
     } catch (e) {
       if (res.headersSent) return res.end();
       if (e instanceof ErrorRegla) return json(e.codigo, { error: e.message, confirmable: !!e.confirmable });
@@ -161,7 +178,7 @@ function crearServidor({ almacenes, cerebro, modo = 'demo', boveda, contenido = 
     enviarAprobada: async (n) => { try { await conCorreo().enviar(a, id(n), ap.registrarSalida); } finally { avisar(); } },
     senales: () => ({ claude: motor.conexion === 'lista' || (claude?.plan && !a.leer('espera')?.conexion) ? 'conectado' : a.leer('espera')?.conexion ? 'error' : 'falta', correo: correo?.estado.conectado ? 'conectado' : correo?.estado.error ? 'error' : 'falta', voz: miVoz.existe() ? 'conectado' : 'falta' }),
     escuchar: (p = 0) => new Promise((ok, mal) => { http_.once('error', mal); http_.listen(p, '127.0.0.1', () => { puerto = http_.address().port; motor.iniciar(); correo?.recuperar().then(leerCorreo).catch(() => {}); relojCorreo = setInterval(() => leerCorreo().catch(() => {}), 3 * 60000); ok(`http://127.0.0.1:${puerto}/?llave=${token}`); }); }),
-    cerrar: () => new Promise((ok) => { cerrado = true; motor.parar(true); clearInterval(relojCorreo); clearTimeout(aviso); for (const r of oyentes) r.end(); http_.close(() => { for (const x of Object.values(almacenes)) x.cerrar(); ok(); }); http_.closeAllConnections(); }),
+    cerrar: () => new Promise((ok) => { cerrado = true; nav?.cerrar(); motor.parar(true); clearInterval(relojCorreo); clearTimeout(aviso); for (const r of oyentes) r.end(); http_.close(() => { for (const x of Object.values(almacenes)) x.cerrar(); ok(); }); http_.closeAllConnections(); }),
   };
 }
 module.exports = { crearServidor };

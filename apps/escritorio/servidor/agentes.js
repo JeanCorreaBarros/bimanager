@@ -1,6 +1,7 @@
 'use strict';
 // Equipo y permisos. Cada agente solo puede usar las herramientas de su lista (lo comprueba herramientas.js).
 // Ninguna herramienta envía ni publica: eso vive aparte, en aprobacion.js, y solo lo llama el botón.
+const { publica } = require('./enlaces');
 const EQUIPO = [
   { id: 'directora', nombre: 'Directora', oficio: 'Recibe tus órdenes, reparte el trabajo y resume el día', herramientas: ['repartir_trabajo', 'escribir_resumen'] },
   { id: 'investigador', nombre: 'Investigador', oficio: 'Busca empresas y guarda la fuente de cada dato', herramientas: ['guardar_empresa', 'guardar_hallazgos'] },
@@ -12,9 +13,11 @@ const EQUIPO = [
   { id: 'ventas', nombre: 'Ventas', oficio: 'Prepara reuniones, objeciones y propuestas', herramientas: ['guardar_preparacion', 'guardar_propuesta'] },
   { id: 'calidad', nombre: 'Control de calidad', oficio: 'Comprueba datos, enlaces y ortografía', herramientas: ['dictaminar'] },
 ];
-/** Los nueve de siempre con el nombre y las indicaciones que se eligieron en el panel, y después los agentes propios. Un agente propio solo puede entregar informes. */
+const permisos = (x) => ({ enlaces: (x?.enlaces || []).filter((e) => publica(e.url)).slice(0, 10), carpeta: x?.carpeta === true, whatsapp: x?.whatsapp === true });
+/** Los nueve de siempre con el nombre y las indicaciones que se eligieron en el panel, y después los agentes propios. Un agente propio solo puede entregar informes.
+ * Uno de los nueve también recibe encargos si le dieron enlaces, carpeta o funciones: su trabajo de siempre no cambia. */
 function equipoDe(a) {
-  const cambios = a.leer('agentes') || [], de = new Map(cambios.map((x) => [x.clave, x]));
-  return [...EQUIPO.map((b) => { const c = de.get(b.id); return c ? { ...b, nombre: c.nombre, oficio: c.oficio, instrucciones: c.instrucciones } : b; }), ...cambios.filter((x) => !EQUIPO.some((b) => b.id === x.clave)).map((x) => ({ id: x.clave, nombre: x.nombre, oficio: x.oficio, instrucciones: x.instrucciones, diario: x.diario || '', web: x.web === true, propio: true, herramientas: ['guardar_informe'] }))];
+  const cambios = a.leer('agentes') || [], de = new Map(cambios.map((x) => [x.clave, x])), todas = a.leer('funciones') || [], suyas = (id) => todas.filter((f) => f.clave === id);
+  return [...EQUIPO.map((b) => { const c = de.get(b.id); const x = { ...(c ? { ...b, nombre: c.nombre, oficio: c.oficio, instrucciones: c.instrucciones } : b), ...permisos(c), funciones: suyas(b.id) }; x.encargos = !!(x.enlaces.length || x.carpeta || x.funciones.length); return x.encargos ? { ...x, herramientas: [...b.herramientas, 'guardar_informe'] } : x; }), ...cambios.filter((x) => !EQUIPO.some((b) => b.id === x.clave)).map((x) => ({ id: x.clave, nombre: x.nombre, oficio: x.oficio, instrucciones: x.instrucciones, diario: x.diario || '', web: x.web === true, propio: true, encargos: true, ...permisos(x), funciones: suyas(x.clave), herramientas: ['guardar_informe'] }))];
 }
 module.exports = Object.assign(EQUIPO, { equipoDe });

@@ -1,6 +1,7 @@
 import { crearOficina, retrato } from '/oficina/oficina.js';
 import { conPuestos, equipoCon, oficinaBase } from '/oficina/modelo.js';
 import { ANCHO, ALTO, DIBUJOS, VOCES, MUSICAS, estiloDe, loQueDice, preparar, prepararGrabacion, conVoz, sonido, listo, dibujar, exportar, exportarImagenes, dibujarPagina, paginasDe, altoDe } from '/video.js';
+import { verNavegador } from '/navegador.js';
 const $ = (s) => document.querySelector(s);
 /** Crea elementos sin interpretar HTML: los textos de terceros siempre se muestran como texto. */
 function h(tag, props = {}, ...hijos) {
@@ -383,9 +384,10 @@ function verAjustes(main) {
 }
 
 // ---------- Marco ----------
-const PANTALLAS = { oficina: ['Oficina', verOficina], plan: ['Plan del día', verPlan], embudo: ['Embudo', verEmbudo], aprobar: ['Por aprobar', verAprobar], contenido: ['Contenido', verContenido], calendario: ['Calendario', verCalendario], resultados: ['Resultados', verResultados], ajustes: ['Ajustes', verAjustes] };
+const PANTALLAS = { oficina: ['Oficina', verOficina], plan: ['Plan del día', verPlan], embudo: ['Embudo', verEmbudo], aprobar: ['Por aprobar', verAprobar], contenido: ['Contenido', verContenido], calendario: ['Calendario', verCalendario], resultados: ['Resultados', verResultados], navegador: ['Navegador', (m) => verNavegador(m, { h, pedir, avisar, bloque, estado: () => S })], ajustes: ['Ajustes', verAjustes] };
 const fijos = {}; // cada pantalla se crea una vez; así la oficina no se reinicia al cambiar
 function ir(p) {
+  if (pantalla === 'navegador' && p !== 'navegador') pedir('/api/navegador/marco', { ver: false }); document.body.classList.toggle('navegando', p === 'navegador');
   if (p !== 'oficina') delete fijos[p];
   pantalla = p; const main = $('#pantalla');
   main.replaceChildren(); main.className = '';
@@ -395,7 +397,8 @@ function ir(p) {
 }
 const botones = Object.fromEntries(Object.entries(PANTALLAS).map(([k, [t]]) => [k, h('button', { type: 'button', onclick: () => ir(k) }, t)])); $('#menu').append(...Object.values(botones));
 function pintar() {
-  for (const [k, b] of Object.entries(botones)) { if (k === pantalla) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); b.querySelector('b')?.remove(); const n = S.piezas.length + S.listas.length; if (k === 'aprobar' && n) b.append(h('b', {}, n)); }
+  for (const [k, b] of Object.entries(botones)) { if (k === pantalla) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); b.querySelector('b')?.remove(); const n = S.piezas.length + S.listas.length; if (k === 'aprobar' && n) b.append(h('b', {}, n)); if (k === 'navegador') { b.hidden = !S.navegador; if (S.navegador?.pide) b.append(h('b', {}, 1)); } }
+  { const p = S.navegador?.pide, c = $('#pide'); c.hidden = !p || pantalla === 'navegador'; if (p) { c.firstChild.textContent = p.texto; } }
   $('#aviso-modo').textContent = real() ? 'Nada se envía sin ti' : 'Empresas ficticias, nada se envía'; $('#pasar-dia').hidden = real();
   const cl = $('#claude'), k = S.encendido && (S.claude.conexion || (S.espera?.conexion ? 'falla' : null)); cl.hidden = !real() || !k; cl.className = k || ''; cl.textContent = { conectando: 'Conectando con tu Claude…', lista: 'Claude conectado', falla: 'Sin conexión con Claude' }[k] || '';
   const s = S.sesion; $('#sesion').hidden = !s; if (s) { const t = $('#sesion span'); t.textContent = s.sinRed ? 'Sin conexión con el panel' : s.aviso || s.empresa; t.title = `${s.usuario}, ID ${s.codigo}${s.copiar === false ? '. No se copian datos al panel' : ''}`; t.className = s.sinRed || s.aviso ? 'mal' : ''; }
@@ -404,6 +407,7 @@ function pintar() {
   $('#encender').setAttribute('aria-checked', S.encendido); $('#encender span').textContent = S.encendido ? 'Encendida' : 'Apagada';
   oficina?.actualizar(S); vista(); if ($('#ficha').open) pintarFicha();
 }
+$('#pide').append(h('span'), h('button', { type: 'button', class: 'principal', onclick: () => ir('navegador') }, 'Ver y decidir'));
 $('#encender').setAttribute('aria-label', 'Oficina');
 $('#encender').onclick = () => pedir('/api/encender', { si: !S.encendido });
 $('#abrir-panel').onclick = () => pedir('/api/sesion/panel', {});

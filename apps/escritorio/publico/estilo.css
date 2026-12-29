@@ -104,3 +104,15 @@ body.entrada .marca{display:flex;align-items:center;gap:10px;font:500 25px Urban
 
 header h1 img{width:auto;height:28px;max-width:190px;object-fit:contain}
 header h1 img[hidden]{display:none}
+
+main.navegador{padding:0;display:grid;grid-template-columns:340px minmax(0,1fr);overflow:hidden}
+.mandos{overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px;background:var(--niebla)}.mandos section:empty{display:none}.mandos .hoja,.mandos .permiso{padding:14px;gap:10px;display:grid}.mandos .hoja>button{justify-self:start}
+.permiso{background:var(--crema);border:2px solid #e0a52b;border-radius:16px}
+.junto{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.visor{display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;padding:14px 14px 14px 0;min-width:0}.barra-nav{display:flex;gap:8px;align-items:center;min-width:0}.direccion{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--suave)}
+.marco{background:var(--papel);border-radius:16px;display:grid;place-content:center;color:var(--suave);min-height:0}
+.pasos{padding-left:22px;display:grid;gap:8px;overflow-wrap:anywhere}.pasos li>*{display:block}.pasos input{margin:4px 0}.ruta{overflow-wrap:anywhere;font-weight:700}
+.grabando:before{content:"";display:inline-block;width:11px;height:11px;margin-right:8px;border-radius:50%;background:var(--rojo)}
+#pide{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;display:flex;gap:14px;align-items:center;max-width:min(720px,92vw);background:var(--crema);border:2px solid #e0a52b;border-radius:16px;padding:10px 14px}#pide[hidden]{display:none}#pide button{flex:none}
+.navegando #avisos{right:auto;left:200px}
+.mandos section{margin:0}

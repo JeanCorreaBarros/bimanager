@@ -12,15 +12,20 @@ const OFICINA = z.object({ pisos: z.array(z.object({
   salas: z.array(z.object({ id, nombre: t(40, 1), x: medida, y: medida, ancho: medida.min(1), fondo: medida.min(1), muros: una(MUROS), puerta: una(LADOS), piso: una(PISOS) })).max(LIMITES.salas),
   muebles: z.array(z.object({ id, tipo: una(MUEBLES), x: medida, y: medida, giro: z.number().int().min(0).max(3), agente: clave.optional() })).max(LIMITES.muebles),
 })).min(1).max(LIMITES.pisos) });
-const AGENTE = z.object({ nombre: t(40, 2), oficio: t(160, 3), instrucciones: t(1500), color, figura: una(FIGURAS), accesorio: una(ACCESORIOS), diario: t(600).default(''), web: z.boolean().default(false) });
-const CAMPOS = { nombre: 'El nombre va de 2 a 40 letras.', oficio: 'Escribe qué hace, en máximo 160 letras.', instrucciones: 'Las indicaciones van hasta 1500 letras.', diario: 'La tarea de cada día va hasta 600 letras.' };
+/** Solo direcciones públicas y seguras: ni redes internas ni archivos. */
+const enlaceValido = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && !x.username && !x.password && /\.[a-z]{2,}$/i.test(x.hostname) && !/\.(local|localhost|internal|lan|home)$/i.test(x.hostname); } catch { return false; } };
+const AGENTE = z.object({ nombre: t(40, 2), oficio: t(160, 3), instrucciones: t(1500), color, figura: una(FIGURAS), accesorio: una(ACCESORIOS), diario: t(600).default(''), web: z.boolean().default(false), carpeta: z.boolean().default(false), whatsapp: z.boolean().default(false),
+  enlaces: z.array(z.object({ url: z.string().trim().max(300).refine(enlaceValido), que: t(300, 3) })).max(10).default([]) });
+const PASO = z.object({ tipo: z.enum(['ir', 'pulsar', 'escribir', 'elegir', 'nota']), nombre: t(200).default(''), ejemplo: t(120).default(''), nota: t(300).default(''), sitio: t(200).default('') }).refine((p) => p.tipo === 'nota' ? p.nota.length > 1 : p.nombre);
+const FUNCION = z.object({ nombre: t(80, 3), para: t(300).default(''), pasos: z.array(PASO).min(1).max(60) }), FUNCIONES = 30;
+const CAMPOS = { nombre: 'El nombre va de 2 a 40 letras.', oficio: 'Escribe qué hace, en máximo 160 letras.', instrucciones: 'Las indicaciones van hasta 1500 letras.', diario: 'La tarea de cada día va hasta 600 letras.', enlaces: 'Revisa los enlaces: cada uno empieza por https:// y dice qué debe hacer el agente allí.' };
 const deBase = (c) => EQUIPO.find((a) => a.clave === c);
 const leer = async (empresa, x = q) => (await x('SELECT oficina,agentes,version,cambiado_por,actualizado,logo IS NOT NULL AS con_logo FROM diseno WHERE empresa_id=$1', [empresa]))[0] || { oficina: null, agentes: [], version: 0, con_logo: false };
 const completa = (d) => { const equipo = equipoCon(d.agentes); return { ...d, equipo, oficina: conPuestos(d.oficina || oficinaBase(), equipo.map((a) => a.clave)) }; };
 
 export async function diseno(yo) { exigir(yo, 'ver'); return completa(await leer(yo.empresa_id)); }
 /** Lo que recibe la app: siempre completo, con los puestos ya repartidos. */
-export async function disenoApp(s) { const d = completa(await leer(s.empresa_id)); return { version: d.version, oficina: d.oficina, agentes: d.agentes, logo: d.con_logo ? Buffer.from(await logo(s)).toString('base64') : null }; }
+export async function disenoApp(s) { const d = completa(await leer(s.empresa_id)); return { version: d.version, oficina: d.oficina, agentes: d.agentes, funciones: (await funciones(s)).map(({ id, clave, nombre, para, pasos }) => ({ id, clave, nombre, para, pasos })), logo: d.con_logo ? Buffer.from(await logo(s)).toString('base64') : null }; }
 /** El logo de la empresa, o null si no ha subido uno. */
 export const logo = async (s) => (await q('SELECT logo FROM diseno WHERE empresa_id=$1', [s.empresa_id]))[0]?.logo || null;
 /** Dirección del logo que se ve: el suyo o, solo en la empresa dueña del sistema, el de Bi-voo. */
@@ -33,7 +38,7 @@ const cambiar = (yo, version, accion, hacer) => {
   return tx(async (x) => {
     await x('SELECT id FROM empresa WHERE id=$1 FOR UPDATE', [yo.empresa_id]); const d = await leer(yo.empresa_id, x);
     if (version != null && Number(version) !== d.version) throw new Aviso('Otra persona cambió la oficina mientras la editabas. Recarga la página para ver su versión.', 409);
-    const r = { oficina: d.oficina, agentes: d.agentes, ...hacer(d) }, v = d.version + 1;
+    const r = { oficina: d.oficina, agentes: d.agentes, ...(await hacer(d, x)) }, v = d.version + 1;
     if (r.oficina) r.oficina = conPuestos(r.oficina, equipoCon(r.agentes).map((a) => a.clave));
     await x('INSERT INTO diseno(empresa_id,oficina,agentes,version,cambiado_por) VALUES($1,$2::jsonb,$3::jsonb,$4,$5) ON CONFLICT(empresa_id) DO UPDATE SET oficina=excluded.oficina,agentes=excluded.agentes,version=excluded.version,cambiado_por=excluded.cambiado_por,actualizado=now()', [yo.empresa_id, r.oficina && JSON.stringify(r.oficina), JSON.stringify(r.agentes), v, yo.nombre]);
     if (r.logo !== undefined) await x('UPDATE diseno SET logo=$2 WHERE empresa_id=$1', [yo.empresa_id, r.logo]);
@@ -66,6 +71,22 @@ export function guardarAgente(yo, cual, datos) {
 }
 /** Quita un agente propio, o deja uno de los nueve como venía. */
 export function quitarAgente(yo, c) {
-  return cambiar(yo, null, deBase(c) ? `Dejó a ${deBase(c).nombre} como venía` : 'Quitó un agente', (d) => { if (!d.agentes.some((a) => a.clave === c)) throw new Aviso('Ese agente no existe o no tiene cambios.', 404); return { agentes: d.agentes.filter((a) => a.clave !== c) }; });
+  return cambiar(yo, null, deBase(c) ? `Dejó a ${deBase(c).nombre} como venía` : 'Quitó un agente', async (d, x) => { if (!d.agentes.some((a) => a.clave === c)) throw new Aviso('Ese agente no existe o no tiene cambios.', 404); await x('DELETE FROM funcion WHERE empresa_id=$1 AND clave=$2', [yo.empresa_id, c]); return { agentes: d.agentes.filter((a) => a.clave !== c) }; });
+}
+/* ---------- Funciones aprendidas ---------- */
+export const funciones = (s) => q('SELECT id::text,clave,nombre,para,pasos,quien,creada FROM funcion WHERE empresa_id=$1 ORDER BY creada,id', [s.empresa_id]);
+/** Guarda lo que se le enseñó a un agente. Sin id, es una función nueva. Llega de la grabación en la app o escrita en el panel. */
+export function guardarFuncion(yo, clave, datos, cual) {
+  exigir(yo, 'administrar'); const r = FUNCION.safeParse(datos); if (!r.success) throw new Aviso('Revisa la función: necesita un nombre y al menos un paso.'); const { nombre, para, pasos } = r.data;
+  return cambiar(yo, null, `${cual ? 'Cambió' : 'Enseñó'} una función: ${nombre}`, async (d, x) => {
+    if (!equipoCon(d.agentes).some((a) => a.clave === clave)) throw new Aviso('Ese agente no existe.', 404);
+    const l = await x('SELECT id::text,nombre FROM funcion WHERE empresa_id=$1 AND clave=$2', [yo.empresa_id, clave]); if (cual && !l.some((f) => f.id === cual)) throw new Aviso('Esa función no existe.', 404);
+    if (l.some((f) => f.id !== cual && f.nombre.toLowerCase() === nombre.toLowerCase())) throw new Aviso('Ese agente ya tiene una función con ese nombre.'); if (!cual && l.length >= FUNCIONES) throw new Aviso(`Un agente aprende hasta ${FUNCIONES} funciones.`);
+    if (cual) await x('UPDATE funcion SET nombre=$3,para=$4,pasos=$5::jsonb WHERE empresa_id=$1 AND id=$2', [yo.empresa_id, cual, nombre, para, JSON.stringify(pasos)]);
+    else await x('INSERT INTO funcion(empresa_id,clave,nombre,para,pasos,quien) VALUES($1,$2,$3,$4,$5::jsonb,$6)', [yo.empresa_id, clave, nombre, para, JSON.stringify(pasos), yo.nombre]); return {};
+  });
+}
+export function olvidarFuncion(yo, id) {
+  return cambiar(yo, null, 'Quitó una función aprendida', async (d, x) => { if (!(await x('DELETE FROM funcion WHERE empresa_id=$1 AND id::text=$2 RETURNING id', [yo.empresa_id, String(id)])).length) throw new Aviso('Esa función no existe.', 404); return {}; });
 }
 export async function informes(yo) { exigir(yo, 'ver'); return q('SELECT id::text,clave,titulo,texto,fecha FROM informe WHERE empresa_id=$1 ORDER BY fecha DESC,id DESC LIMIT 100', [yo.empresa_id]); }

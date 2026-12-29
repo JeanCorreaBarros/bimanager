@@ -28,7 +28,7 @@ class Enlace {
   /** Trae la oficina y el equipo que se armaron en el panel, solo cuando cambian. */
   async vestir(version) {
     if (version == null || version === this.a.leer('diseno')) return; const d = await this.panel.pedir('diseno'); if (this.cerrado) return;
-    this.a.tx(() => { this.a.guardar('oficina', d.oficina); this.a.guardar('agentes', d.agentes); this.a.guardar('logo', d.logo || null); this.a.guardar('diseno', d.version); const hay = new Set(equipoDe(this.a).map((x) => x.id)); for (const t of this.a.todos("SELECT id,agente FROM tarea WHERE tipo='encargo' AND estado IN ('pendiente','en_curso')")) if (!hay.has(t.agente)) this.a.hacer("UPDATE tarea SET estado='cancelada' WHERE id=?", t.id); });
+    this.a.tx(() => { this.a.guardar('oficina', d.oficina); this.a.guardar('agentes', d.agentes); this.a.guardar('logo', d.logo || null); this.a.guardar('funciones', d.funciones || []); this.a.guardar('diseno', d.version); const hay = new Set(equipoDe(this.a).map((x) => x.id)); for (const t of this.a.todos("SELECT id,agente FROM tarea WHERE tipo='encargo' AND estado IN ('pendiente','en_curso')")) if (!hay.has(t.agente)) this.a.hacer("UPDATE tarea SET estado='cancelada' WHERE id=?", t.id); });
     this.o.avisar();
   }
 
