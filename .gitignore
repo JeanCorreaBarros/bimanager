@@ -2,7 +2,7 @@ node_modules/
 *.sqlite*
 *.csv
 *.clave
-Contenido/
+/Contenido/
 correo.json
 .env*
 datos/

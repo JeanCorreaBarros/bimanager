@@ -1,0 +1,15 @@
+# Para probar en tu computador la misma versión que irá a EasyPanel. Las claves de aquí solo sirven para la prueba.
+name: bivoo-panel-prueba
+services:
+  base:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: panel, POSTGRES_PASSWORD: solo-para-pruebas, POSTGRES_DB: panel }
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U panel'], interval: 3s, retries: 20 }
+    ports: ['127.0.0.1:4182:5432']
+    mem_limit: 256m
+  panel:
+    build: .
+    environment: { DATABASE_URL: 'postgres://panel:solo-para-pruebas@base:5432/panel', PANEL_URL: 'http://localhost:4181', CODIGO_INICIAL: codigo-inicial-de-prueba }
+    ports: ['127.0.0.1:4181:3000']
+    depends_on: { base: { condition: service_healthy } }
+    mem_limit: 512m

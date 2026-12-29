@@ -1,0 +1,42 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import * as n from '../lib/negocio.js';
+import { guardarSesion, intentar, ip, quien } from '../lib/sesion.js';
+import { enviarEnlace, hayCorreo, resultado } from '../lib/correo.js';
+import { Aviso } from '../lib/seguridad.js';
+const v = (f, k) => { const x = f.get(k); return typeof x === 'string' ? x : ''; };
+const yo = async () => (await quien()) || redirect('/entrar');
+const mismas = (f) => { if (v(f, 'clave') !== v(f, 'clave2')) throw new Aviso('Las dos contraseñas no son iguales.'); };
+
+export const entrar = async (_, f) => intentar(async () => {
+  const r = await n.entrarWeb({ codigo: v(f, 'codigo'), correo: v(f, 'correo'), clave: v(f, 'clave'), ip: await ip() });
+  await guardarSesion(r.llave, r.dias); redirect(r.maestro ? '/maestro' : `/e/${r.codigo}`);
+});
+export const configurar = async (_, f) => intentar(async () => {
+  mismas(f); const c = await n.configurar({ codigoInicial: v(f, 'inicial'), empresa: v(f, 'empresa'), ciudad: v(f, 'ciudad'), nombre: v(f, 'nombre'), correo: v(f, 'correo'), clave: v(f, 'clave'), ip: await ip() });
+  return { ok: 'Panel configurado. Este es tu ID:', codigo: c, nota: 'Anótalo. Lo necesitas para entrar al panel y a la app.' };
+});
+export const crearClave = async (_, f) => intentar(async () => { mismas(f); const c = await n.crearClave(v(f, 'llave'), v(f, 'clave')); return { ok: 'Contraseña creada. El ID de tu empresa es:', codigo: c, nota: 'Ya puedes entrar al panel y a la app.' }; });
+export const olvide = async (_, f) => intentar(async () => {
+  if (!hayCorreo()) return { error: 'El panel todavía no envía correos. Pide un enlace nuevo a quien dirige tu empresa.' };
+  const d = await n.olvide({ codigo: v(f, 'codigo'), correo: v(f, 'correo'), ip: await ip() }); if (d) enviarEnlace(d, 'olvide'); // sin esperar: la respuesta tarda igual exista o no
+  return { ok: 'Si los datos coinciden, te llegará un correo.' };
+});
+
+export const crearEmpresa = async (_, f) => intentar(async () => {
+  const d = await n.crearEmpresa(await yo(), { empresa: v(f, 'empresa'), ciudad: v(f, 'ciudad'), nombre: v(f, 'nombre'), correo: v(f, 'correo') });
+  return resultado(d, { ok: 'Empresa creada. Este es su ID:', codigo: d.codigo });
+});
+export const estadoEmpresa = async (_, f) => intentar(async () => { await n.cambiarEstado(await yo(), v(f, 'codigo'), v(f, 'activa') === '1'); revalidatePath('/maestro'); redirect('/maestro'); });
+export const reinvitar = async (_, f) => intentar(async () => resultado(await n.reinvitarDueno(await yo(), v(f, 'codigo')), { ok: 'Enlace nuevo creado.' }));
+
+const enEmpresa = (fn) => async (_, f) => intentar(async () => { const u = await yo(), r = await fn(u, f); revalidatePath(`/e/${u.codigo}`, 'layout'); return r ?? { listo: true }; });
+export const ordenar = async (a, f) => enEmpresa(async (u, f) => { await n.ordenar(u, v(f, 'texto')); })(a, f);
+export const cancelarOrden = async (a, f) => enEmpresa((u, f) => n.cancelarOrden(u, v(f, 'id')))(a, f);
+export const decidir = async (a, f) => enEmpresa(async (u, f) => { await n.decidir(u, v(f, 'id'), v(f, 'que') === 'aprobar', { asunto: v(f, 'asunto'), cuerpo: v(f, 'cuerpo').replace(/\r\n/g, '\n'), antes: v(f, 'antes') }); revalidatePath(`/e/${u.codigo}`, 'layout'); redirect(`/e/${u.codigo}`); })(a, f);
+export const invitar = async (a, f) => enEmpresa(async (u, f) => resultado(await n.invitarUsuario(u, { nombre: v(f, 'nombre'), correo: v(f, 'correo'), rol: v(f, 'rol') }), { ok: 'Usuario creado.' }))(a, f);
+export const enlaceUsuario = async (a, f) => enEmpresa(async (u, f) => resultado(await n.enlaceUsuario(u, v(f, 'id')), { ok: 'Enlace nuevo creado.' }))(a, f);
+export const quitarUsuario = async (a, f) => enEmpresa((u, f) => n.quitarUsuario(u, v(f, 'id')))(a, f);
+export const ponerATrabajar = async (a, f) => enEmpresa((u, f) => n.ponerATrabajar(u, v(f, 'id')))(a, f);
+export const desconectar = async (a, f) => enEmpresa((u, f) => n.desconectar(u, v(f, 'id')))(a, f);

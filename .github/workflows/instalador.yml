@@ -1,8 +1,9 @@
-# Crea el instalador de Windows y lo deja en Releases. Se activa al subir una versión (por ejemplo v1.0.0).
-name: Instalador
+# Crea el instalador de la app de escritorio y lo deja en Releases.
+# Se activa al subir una etiqueta como escritorio-v1.0.1, igual a la versión de apps/escritorio/package.json.
+name: Instalador de escritorio
 on:
   push:
-    tags: ['v*']
+    tags: ['escritorio-v*']
 permissions:
   contents: write
 jobs:
@@ -11,17 +12,26 @@ jobs:
     timeout-minutes: 30
     env:
       TZ: America/Bogota
+    defaults:
+      run:
+        working-directory: apps/escritorio
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: apps/escritorio/package-lock.json
+      - name: Comprobar que la etiqueta coincide con la versión
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "escritorio-v$(node -p "require('./package.json').version")"
       - run: npm ci
       - run: npm test
       - run: npm run instalador
+      # --latest: el botón «Descargar» del panel siempre baja la última versión de escritorio.
+      # Las publicaciones de otras apps deben usar --latest=false para no cambiar ese enlace.
       - name: Subir el instalador
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" instalador/Bi-vooManager-Instalador.exe --title "Bi-vooManager $GITHUB_REF_NAME" --notes "Descarga Bi-vooManager-Instalador.exe y ábrelo. Para Windows 10 y 11 de 64 bits."
+        run: gh release create "$GITHUB_REF_NAME" instalador/Bi-vooManager-Instalador.exe --latest --title "Bi-vooManager para Windows ${GITHUB_REF_NAME#escritorio-v}" --notes "Descarga Bi-vooManager-Instalador.exe y ábrelo. Para Windows 10 y 11 de 64 bits."

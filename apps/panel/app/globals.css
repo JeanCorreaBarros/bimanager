@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@theme {
+  --font-sans: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-noche: #1c1238; --color-noche2: #33245f; --color-violeta: #6a3df0; --color-violeta2: #5327d6; --color-coral: #f2673c;
+  --color-gris: #574d70; --color-linea: #dcd6ea; --color-borde: #8f84ab; --color-fondo: #f4f2f9; --color-lila: #d5caf5; --color-peligro: #a83a16;
+}
+@layer base {
+  body { @apply bg-fondo text-noche font-medium leading-normal; }
+  h1 { @apply text-[34px] leading-tight font-black; }
+  h2 { @apply text-[21px] font-black; }
+  button, summary { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-coral); outline-offset: 2px; }
+}
+@layer components {
+  .boton { @apply inline-flex min-h-11 items-center justify-center rounded-lg px-5 font-extrabold bg-violeta text-white no-underline hover:bg-violeta2 disabled:opacity-60 disabled:cursor-wait; }
+  .boton-claro { @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-extrabold bg-white text-noche border-[1.5px] border-[#bdb3d6] no-underline hover:border-violeta disabled:opacity-60; }
+  .boton-peligro { @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-extrabold bg-white text-[#8f2f10] border-[1.5px] border-[#c98a76] no-underline hover:border-peligro disabled:opacity-60; }
+  .caja { @apply bg-white border border-linea rounded-xl p-5 sm:p-6 flex flex-col gap-4; }
+  .campo { @apply w-full min-h-11 rounded-lg border-[1.5px] border-borde bg-white px-3 py-2 text-noche; }
+  .enlace { @apply text-violeta2 font-bold underline underline-offset-2; }
+  .tabla { @apply w-full border-separate border-spacing-0; }
+  .tabla th, .tabla td { @apply px-4 py-3.5 text-left align-middle border-b border-[#ebe7f4]; }
+  .tabla thead th { @apply text-sm text-gris border-linea; }
+  .tabla tbody th { @apply font-extrabold; }
+  .tabla tbody tr:last-child > * { border-bottom: 0; }
+}

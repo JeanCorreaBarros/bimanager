@@ -1,0 +1,82 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+process.env.PANEL_PRUEBA = '1'; delete process.env.DATABASE_URL; if (process.env.PRUEBA_PG) { process.env.DATABASE_URL = process.env.PRUEBA_PG; delete process.env.PANEL_PRUEBA; }
+process.env.CODIGO_INICIAL = 'codigo-inicial-de-prueba';
+const n = await import('../lib/negocio.js'), { q, uno, base } = await import('../lib/db.js'), { huella } = await import('../lib/seguridad.js');
+const C = 'clave-de-pruebas', ip = '1', falla = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); return true; });
+let maestro, dueno, equipo, ver, otra, A, B, app;
+const yo = async (codigo, correo) => n.deSesion((await n.entrarWeb({ codigo, correo, clave: C, ip })).llave);
+const vacio = { clientes: [], piezas: [], resumen: null };
+const cli = (e, estado = 'por_contactar') => ({ externo: e, nombre: 'Cliente ' + e, ciudad: 'Cali', sector: 'x', estado, ultimoContacto: null, sigue: '' });
+const pie = (e, cl, cuerpo = 'Hola') => ({ externo: e, clienteExterno: cl, tipo: 'mensaje', titulo: 'M ' + e, detalle: '', asunto: 'As', cuerpo });
+const marca = (p) => huella(p.asunto + '\n' + p.cuerpo);
+
+before(async () => {
+  await falla(n.configurar({ codigoInicial: 'no', ip }), /no coincide/);
+  const cod = await n.configurar({ codigoInicial: process.env.CODIGO_INICIAL, empresa: 'Bi-voo', nombre: 'Yo', correo: 'Yo@Ejemplo.com', clave: C, ip });
+  assert.match(cod, /^BIVOO-[A-Z2-9]{4}$/);
+  await falla(n.configurar({ codigoInicial: process.env.CODIGO_INICIAL, empresa: 'X', nombre: 'Y', correo: 'y@e.com', clave: C, ip }), /ya está configurado/);
+  maestro = await yo(cod, 'yo@ejemplo.com');
+  const alta = async (empresa) => { const r = await n.crearEmpresa(maestro, { empresa, nombre: 'Dueño', correo: 'd@ejemplo.com' }); assert.equal(await n.crearClave(r.llave, C), r.codigo); await falla(n.crearClave(r.llave, C), /ya se usó/); return r.codigo; };
+  A = await alta('Panadería Ñandú'); B = await alta('Otra'); dueno = await yo(A, 'd@ejemplo.com'); otra = await yo(B, 'd@ejemplo.com');
+  for (const [correo, rol] of [['e@ejemplo.com', 'equipo'], ['v@ejemplo.com', 'ver']]) await n.crearClave((await n.invitarUsuario(dueno, { nombre: rol, correo, rol })).llave, C);
+  equipo = await yo(A, 'e@ejemplo.com'); ver = await yo(A, 'v@ejemplo.com');
+});
+after(async () => (await base()).cerrar());
+const entrar = (codigo = A, m = 'pc1', correo = 'd@ejemplo.com') => n.entrarApp({ codigo, correo, clave: C, ip, marca: m, equipo: 'PC ' + m });
+
+test('solo el maestro ve, crea y desactiva empresas', async () => {
+  assert.equal((await n.empresas(maestro)).length, 3); assert.match(A, /^PANAD-/);
+  for (const u of [dueno, equipo, ver]) { await falla(n.empresas(u), /permiso/); await falla(n.crearEmpresa(u, {}), /permiso/); await falla(n.cambiarEstado(u, B, false), /permiso/); }
+  await falla(n.cambiarEstado(maestro, maestro.codigo, false), /propia/);
+  await assert.rejects(q("UPDATE empresa SET claude='cuenta' WHERE codigo=$1", [A]));
+});
+test('cada tipo de usuario hace solo lo suyo', async () => {
+  await falla(n.ordenar(ver, 'Buscar'), /no permite/); await falla(n.invitarUsuario(equipo, {}), /no permite/); await falla(n.equipos(null), /no permite/);
+  await falla(n.quitarUsuario(dueno, dueno.id), /ti mismo/); await falla(n.quitarUsuario(otra, equipo.id), /No existe/); await falla(n.enlaceUsuario(otra, ver.id), /No existe/);
+  await falla(n.invitarUsuario(dueno, { nombre: 'x', correo: 'v@ejemplo.com', rol: 'ver' }), /ya tiene usuario/);
+});
+test('la entrada no revela cuentas y frena los intentos', async () => {
+  await falla(n.entrarWeb({ codigo: A, correo: 'nadie@ejemplo.com', clave: 'x', ip }), /no coinciden/); await falla(n.entrarWeb({ codigo: B, correo: 'v@ejemplo.com', clave: C, ip }), /no coinciden/);
+  for (let i = 0; i < 8; i++) await falla(n.entrarWeb({ codigo: B, correo: 'd@ejemplo.com', clave: 'mala', ip }), /no coinciden/);
+  await falla(n.entrarWeb({ codigo: B, correo: 'd@ejemplo.com', clave: C, ip }), /Demasiados/); await q('DELETE FROM intento');
+  assert.ok(!(await q('SELECT clave FROM usuario')).some((u) => u.clave?.includes(C)));
+});
+test('un solo computador trabaja y los datos no se mezclan', async () => {
+  const p1 = await entrar(), p2 = await entrar(A, 'pc2', 'e@ejemplo.com'), pv = await entrar(A, 'pc3', 'v@ejemplo.com'), pb = await entrar(B, 'pc1');
+  assert.deepEqual([p1.trabaja, p2.trabaja, pv.trabaja, pb.trabaja], [true, false, false, true]);
+  app = await n.deApp(p1.llave, true); await falla(n.deApp(p2.llave, true), /solo consulta/); assert.equal(await n.deSesion(p1.llave), null, 'la llave de la app no abre la web');
+  await n.sincronizar(app, { ...vacio, clientes: [cli('1'), cli('2', 'no_contactar')], piezas: [pie('a', '1'), pie('b', '2')] });
+  assert.equal((await n.clientes(dueno)).filas.length, 2); assert.equal((await n.clientes(otra)).filas.length, 0); assert.equal((await n.clientes(dueno, { buscar: '%' })).filas.length, 0);
+  const p = (await n.inicio(dueno)).piezas[0]; await falla(n.pieza(otra, p.id), /No existe/); await falla(n.decidir(otra, p.id, true, {}), /No existe/);
+  const [k1, k2, k3] = await n.equipos(dueno); await falla(n.desconectar(otra, k1.id), /No existe/); await falla(n.ponerATrabajar(dueno, k3.id), /Solo ver/);
+  await n.ponerATrabajar(dueno, k2.id); await falla(n.deApp(p1.llave, true), /solo consulta/); await n.ponerATrabajar(dueno, k1.id); app = await n.deApp(p1.llave, true);
+});
+test('nada sale sin aprobación y la baja es permanente', async () => {
+  const [a, b] = (await n.inicio(dueno)).piezas; const pa = await n.pieza(dueno, a.id), pb = await n.pieza(dueno, b.id);
+  assert.equal((await n.aprobadas(app)).length, 0); await falla(n.marcarEnviada(app, 'a'), /no está aprobado/); await assert.rejects(q("UPDATE pieza SET estado='enviada' WHERE id=$1", [a.id]));
+  await falla(n.decidir(ver, a.id, true, {}), /no permite/); await falla(n.decidir(dueno, b.id, true, { antes: marca(pb), cuerpo: 'x' }), /no se le escriba/);
+  await n.sincronizar(app, { ...vacio, piezas: [pie('a', '1', 'Texto nuevo')] }); await falla(n.decidir(dueno, a.id, true, { antes: marca(pa), cuerpo: 'Hola' }), /cambió/);
+  await n.decidir(equipo, a.id, true, { antes: marca(await n.pieza(dueno, a.id)), asunto: 'Nuevo', cuerpo: 'Texto final' }); await falla(n.decidir(dueno, a.id, false), /ya decidió/);
+  await n.sincronizar(app, { ...vacio, piezas: [pie('a', '1', 'Cambio de un agente')] }); const [x] = await n.aprobadas(app); assert.deepEqual([x.cuerpo, x.aprobadaPor], ['Texto final', 'equipo']);
+  await assert.rejects(q("UPDATE pieza SET cuerpo='otro' WHERE id=$1", [a.id]));
+  await n.marcarEnviada(app, 'a'); await falla(n.marcarEnviada(app, 'a'), /ya se envió/); assert.equal((await n.clientes(dueno, { buscar: 'Cliente 1' })).filas[0].estado, 'contactada');
+  await n.sincronizar(app, { ...vacio, clientes: [cli('2', 'por_contactar')] }); assert.equal((await n.clientes(dueno, { estado: 'no_contactar' })).filas.length, 1); await assert.rejects(q("DELETE FROM cliente WHERE externo='2'"));
+});
+test('las órdenes van en fila, no se repiten y siguen tras un corte', async () => {
+  await n.ordenar(dueno, 'Primera'); await n.ordenar(equipo, 'Segunda'); const o = await n.tomarOrden(app); assert.equal(o.texto, 'Primera'); assert.equal((await n.tomarOrden(app)).id, o.id);
+  await falla(n.cancelarOrden(dueno, o.id), /ya empezó/); await n.terminarOrden(app, { id: o.id, estado: 'hecha', resultado: 'Listo' }); await falla(n.terminarOrden(app, { id: o.id, estado: 'hecha', resultado: '' }), /ya no es/);
+  const s = await n.tomarOrden(app); assert.equal(s.texto, 'Segunda'); const k = (await n.equipos(dueno)).find((e) => e.trabaja); await n.desconectar(dueno, k.id); await falla(n.latido(app, {}).then(() => n.terminarOrden(app, { id: s.id, estado: 'hecha', resultado: '' })), /ya no es/);
+  app = await n.deApp((await entrar()).llave, true); assert.equal((await n.tomarOrden(app)).id, s.id);
+});
+test('al desactivar una empresa se bloquean el panel y la app; los datos quedan', async () => {
+  const a = await entrar(), w = (await n.entrarWeb({ codigo: A, correo: 'd@ejemplo.com', clave: C, ip })).llave; assert.ok(await n.deSesion(w)); assert.ok(new Date((await n.latido(await n.deApp(a.llave), {})).validoHasta) > new Date());
+  await n.cambiarEstado(maestro, A, false); assert.equal(await n.deSesion(w), null);
+  await assert.rejects(n.deApp(a.llave), (e) => e.extra.bloqueada && e.codigo === 403); await assert.rejects(entrar(), (e) => e.extra.bloqueada === true); await falla(n.entrarWeb({ codigo: A, correo: 'd@ejemplo.com', clave: C, ip }), /desactivado/);
+  assert.ok((await n.empresas(maestro)).find((e) => e.codigo === A).bloqueo_visto); assert.equal((await uno('SELECT count(*)::int n FROM cliente')).n, 2); assert.equal((await n.deApp((await entrar(B, 'pc1')).llave)).empresa, 'Otra', 'las demás siguen');
+  await n.cambiarEstado(maestro, A, true); assert.equal((await n.latido(await n.deApp(a.llave), {})).activa, true); assert.ok(await yo(A, 'd@ejemplo.com'));
+});
+test('quitar a una persona cierra todo su acceso', async () => {
+  const w = (await n.entrarWeb({ codigo: A, correo: 'e@ejemplo.com', clave: C, ip })).llave, a = await entrar(A, 'pc2', 'e@ejemplo.com'); await n.quitarUsuario(dueno, equipo.id);
+  assert.equal(await n.deSesion(w), null); await falla(n.deApp(a.llave), /Vuelve a iniciar/); const o = await n.olvide({ codigo: A, correo: 'e@ejemplo.com', ip }); assert.equal(o, null);
+});

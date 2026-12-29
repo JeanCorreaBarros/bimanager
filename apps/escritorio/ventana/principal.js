@@ -16,7 +16,7 @@ const boveda = {
 function carpetaContenido() {
   if (process.env.BIVOO_DATOS) return undefined;
   const marca = path.join(DATOS, 'carpeta-contenido.txt');
-  if (!app.isPackaged) { const c = path.join(__dirname, '..', 'Contenido'); fs.mkdirSync(DATOS, { recursive: true }); fs.writeFileSync(marca, c); return c; }
+  if (!app.isPackaged) { const c = path.join(__dirname, '..', '..', '..', 'Contenido'); fs.mkdirSync(DATOS, { recursive: true }); fs.writeFileSync(marca, c); return c; }
   try { const c = fs.readFileSync(marca, 'utf8').trim(); if (path.isAbsolute(c) && fs.existsSync(c)) return c; } catch {}
   return path.join(app.getPath('documents'), 'Bi-vooManager', 'Contenido');
 }

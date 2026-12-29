@@ -1,0 +1,8 @@
+node_modules
+.next
+.env*
+!.env.ejemplo
+pruebas
+*.md
+Dockerfile
+docker-compose.yml

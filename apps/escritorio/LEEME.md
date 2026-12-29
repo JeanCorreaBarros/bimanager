@@ -52,7 +52,8 @@ Están en `C:\Users\<usuario>\Bi-vooManager-datos`, fuera de OneDrive y de este 
 - `node pruebas/escritorio.js`: abre la app con datos temporales, la corta y comprueba que continúa.
 
 - `npm run instalador`: crea `instalador/Bi-vooManager-Instalador.exe`.
-- Versión nueva en GitHub: cambia `version` en `package.json`, guarda el cambio y sube una etiqueta igual (`v1.0.1`). GitHub pasa las pruebas, crea el instalador y lo deja en Releases.
+- Versión nueva en GitHub: cambia `version` en `package.json`, guarda el cambio y sube la etiqueta `escritorio-v` con ese número (`escritorio-v1.0.1`). GitHub pasa las pruebas, crea el instalador y lo deja en Releases.
+- Estos comandos se usan dentro de `apps/escritorio`.
 
 ## Instalar en otro computador
 Abre el instalador y listo: crea el icono en el escritorio. Los agentes necesitan que inicies sesión en Claude Code en ese computador. Cada computador guarda sus propios datos: todavía no se comparten entre equipos. La voz de los videos se instala aparte; sin ella, elige «Sin voz».

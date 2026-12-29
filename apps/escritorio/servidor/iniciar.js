@@ -1,5 +1,5 @@
 'use strict';
-// Arranque sin ventana, para desarrollo. La app normal usa escritorio/principal.js.
+// Arranque sin ventana, para desarrollo. La app normal usa ventana/principal.js.
 const os = require('node:os');
 const path = require('node:path');
 const s = require('./preparar')(process.env.BIVOO_DATOS || path.join(os.homedir(), 'Bi-vooManager-datos'));
