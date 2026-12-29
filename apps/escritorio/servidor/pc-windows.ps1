@@ -104,10 +104,12 @@ public static class Pc {
   // ---------- Usar ----------
   static int solo; static HashSet<string> sitios = new HashSet<string>(); static bool enSitio; // enSitio: la ultima pagina leida era de un sitio permitido
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p);
-  static bool EsWeb(int pid) { return (solo == 0 || pid == solo) && WEB.Contains(App(pid)); }
+  static bool EsWeb(int pid) { return (solo == 0 || pid == solo || pid == deDialogo) && WEB.Contains(App(pid)); }
   /// Los subdominios entran con su sitio, menos en Google: alli Gmail, Drive y el buscador se permiten uno por uno.
   static bool Permitido(string h) { if (h.StartsWith("www.")) h = h.Substring(4); return sitios.Any(s => h == s || (s != "google.com" && !s.EndsWith(".google.com") && h.EndsWith("." + s))); }
   static bool Dialogo(AutomationElement w) { return w.Current.ClassName == "#32770"; }
+  static int deDialogo = -1; // la ventana de elegir archivo es de otro proceso del mismo navegador, y cuelga de su ventana
+  static bool EnDialogo(AutomationElement e) { var x = e; for (int i = 0; x != null && i < 40; i++) { if (x.Current.ControlType == ControlType.Document) return false; if (Dialogo(x)) return true; x = TreeWalker.ControlViewWalker.GetParent(x); } return false; }
   /// El sitio que muestra una ventana del navegador, sin anotar nada. Vacio: privada, o no se sabe.
   static string DondeEsta(AutomationElement v) {
     if (System.Text.RegularExpressions.Regex.IsMatch(v.Current.Name ?? "", "inc[o\u00f3]gnit|inprivate|navegaci[o\u00f3]n privada|private browsing", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "";
@@ -117,7 +119,7 @@ public static class Pc {
   /// Antes de cada accion se mira otra vez: la persona pudo cambiar de pestana. Vacio si se puede.
   static string Freno(AutomationElement e) {
     var pid = e.Current.ProcessId; if (!WEB.Contains(App(pid))) return ""; if (!EsWeb(pid)) return "Ese navegador no se puede usar."; var v = Arriba(e); if (v == null) return "La pagina se cerro.";
-    if (Dialogo(v)) return enSitio ? "" : "Esa ventana no es de un sitio permitido."; return !EnPagina(e) ? "Solo se usa la pagina, no el navegador." : Permitido(DondeEsta(v)) ? "" : "La pagina cambio a un sitio no permitido.";
+    if (EnDialogo(e)) return enSitio ? "" : "Esa ventana no es de un sitio permitido."; return !EnPagina(e) ? "Solo se usa la pagina, no el navegador." : Permitido(DondeEsta(v)) ? "" : "La pagina cambio a un sitio no permitido.";
   }
   static bool Usable(HashSet<string> apps, int pid) { return apps.Contains(App(pid)) || (sitios.Count > 0 && EsWeb(pid)); }
   static void Frente(IntPtr h) { if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); Thread.Sleep(150); if (GetAncestor(GetForegroundWindow(), 2) != h) { ShowWindow(h, 6); ShowWindow(h, 9); SetForegroundWindow(h); } }
@@ -136,16 +138,22 @@ public static class Pc {
     uint pid; var h = GetAncestor(GetForegroundWindow(), 2); GetWindowThreadProcessId(h, out pid); if (h != IntPtr.Zero && Usable(apps, (int)pid)) return AutomationElement.FromHandle(h);
     foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)) try { if (Usable(apps, w.Current.ProcessId) && w.Current.Name != "" && w.Current.ClassName != "Progman" && w.Current.ClassName != "Shell_TrayWnd") return w; } catch { } return null;
   }
+  /// En una pagina muy llena, los cuadros que se abren encima van al final: se mira el principio y el final.
+  static IEnumerable<AutomationElement> Repartir(AutomationElementCollection c, bool web) { var l = c.Cast<AutomationElement>().ToList(); if (!web) return l; var u = l.Where(x => x.Cached.ControlType != ControlType.Text && (x.Cached.Name ?? "").Trim() != "" || x.Cached.ControlType == ControlType.Edit).ToList(); if (u.Count <= 240) return l; var quedan = new HashSet<AutomationElement>(u.Take(120).Concat(u.Skip(u.Count - 120))); return l.Where(x => x.Cached.ControlType == ControlType.Text || quedan.Contains(x)); }
+  static bool EnLista(AutomationElement e) { var x = e; for (int i = 0; x != null && i < 4; i++) { var k = x.Current.ControlType; if (k == ControlType.ListItem || k == ControlType.DataItem || k == ControlType.List || k == ControlType.TreeItem) return true; x = TreeWalker.ControlViewWalker.GetParent(x); } return false; }
   static object Leer(HashSet<string> apps) {
-    refs.Clear(); var w = Ventana(apps); if (w == null) return new { app = "", ventana = "", texto = "", elementos = new object[0] }; int pid = w.Current.ProcessId; bool web = WEB.Contains(App(pid)), dialogo = web && Dialogo(w); string sitio = null; var l = new List<object>();
+    refs.Clear(); var w = Ventana(apps); if (w == null) return new { app = "", ventana = "", texto = "", elementos = new object[0] }; int pid = w.Current.ProcessId; bool web = WEB.Contains(App(pid));
+    if (web && !Dialogo(w) && !w.Current.IsEnabled) { var m = w.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "#32770")); if (m != null) { w = m; deDialogo = m.Current.ProcessId; } } bool dialogo = web && Dialogo(w); string sitio = null; var l = new List<object>();
     if (dialogo) { if (!enSitio) return new { app = App(pid), ventana = "", sitio = "", bloqueado = true, texto = "", elementos = new object[0] }; }
     else if (web) { sitio = DondeEsta(w); enSitio = Permitido(sitio); if (!enSitio) return new { app = App(pid), ventana = "", sitio, bloqueado = true, texto = "", elementos = new object[0] }; } var t = new StringBuilder(); var reloj = Stopwatch.StartNew();
     var c = new CacheRequest(); c.Add(AutomationElement.NameProperty); c.Add(AutomationElement.ControlTypeProperty); c.Add(AutomationElement.IsPasswordProperty); c.Add(AutomationElement.IsEnabledProperty); c.AutomationElementMode = AutomationElementMode.Full;
     var tipos = new OrCondition(UTILES.Concat(new[] { ControlType.Text }).Select(x => (Condition)new PropertyCondition(AutomationElement.ControlTypeProperty, x)).ToArray());
     var donde = new List<AutomationElement>(); if (web && !dialogo) { AutomationElement d = null; for (int i = 0; i < 12 && (d = Pagina(w)) == null; i++) Thread.Sleep(400); if (d != null) { if (d.FindFirst(TreeScope.Children, Condition.TrueCondition) == null) Thread.Sleep(1200); donde.Add(d); } } else { foreach (AutomationElement m in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, pid))) try { if (m.Current.ControlType == ControlType.Menu || m.Current.ClassName == "#32768") donde.Add(m); } catch { } donde.Add(w); }
-    using (c.Activate()) foreach (var d in donde) foreach (AutomationElement e in d.FindAll(TreeScope.Descendants, new AndCondition(tipos, new PropertyCondition(AutomationElement.IsOffscreenProperty, false)))) {
+    using (c.Activate()) foreach (var d in donde) foreach (AutomationElement e in Repartir(d.FindAll(TreeScope.Descendants, new AndCondition(tipos, new PropertyCondition(AutomationElement.IsOffscreenProperty, false))), web)) {
       if (refs.Count >= 250 || reloj.ElapsedMilliseconds > 12000) break;
-      try { var k = e.Cached.ControlType; if (k == ControlType.Text) { if (t.Length < 4000) t.Append(Corto(e.Cached.Name, 200)).Append('\n'); continue; } if (!e.Cached.IsEnabled) continue; var tipo = Tipo(k); var n = Corto(e.Cached.Name, 120); if (n == "" && tipo != "campo" && tipo != "lista") continue; var s = e.Cached.IsPassword; refs.Add(e); l.Add(new { @ref = refs.Count, tipo, nombre = n, secreto = s, valor = !s && (tipo == "campo" || tipo == "lista") ? Corto(Valor(e), 300) : null }); } catch { }
+      try { var k = e.Cached.ControlType;
+        if (dialogo) { object q; if (k != ControlType.Button && k != ControlType.SplitButton && k != ControlType.Edit) continue; if (k == ControlType.Edit && (!e.TryGetCurrentPattern(ValuePattern.Pattern, out q) || ((ValuePattern)q).Current.IsReadOnly || EnLista(e))) continue; } // los nombres de los archivos de la persona no se leen
+        if (k == ControlType.Text) { if (t.Length < 4000) t.Append(Corto(e.Cached.Name, 200)).Append('\n'); continue; } if (!e.Cached.IsEnabled) continue; var tipo = Tipo(k); var n = Corto(e.Cached.Name, 120); if (n == "" && tipo != "campo" && tipo != "lista") continue; var s = e.Cached.IsPassword; refs.Add(e); l.Add(new { @ref = refs.Count, tipo, nombre = n, secreto = s, valor = !s && (tipo == "campo" || tipo == "lista") ? Corto(Valor(e), 300) : null }); } catch { }
     }
     return new { app = App(pid), ventana = Corto(w.Current.Name, 200), sitio, dialogo, bloqueado = false, texto = t.ToString(), elementos = l };
   }
@@ -161,6 +169,8 @@ public static class Pc {
       System.Windows.Forms.SendKeys.SendWait(System.Text.RegularExpressions.Regex.Replace(texto ?? "", @"[+^%~(){}\[\]]", "{$0}").Replace("\r", "").Replace("\n", "{ENTER}")); return "hecho";
     }
     if (que == "abrir") { Ratonazo(e, true); return "hecho"; }
+    // El navegador solo abre la ventana de elegir archivo con un clic de verdad.
+    if (web && !EnDialogo(e) && System.Text.RegularExpressions.Regex.IsMatch(Etiqueta(e), @"\b(adjunt|attach|subir|upload|examinar|browse|(elegir|seleccionar|choose|select) (un )?(archivo|file))", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Frente(new IntPtr(Arriba(e).Current.NativeWindowHandle)); object q; if (e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out q)) try { ((ScrollItemPattern)q).ScrollIntoView(); Thread.Sleep(200); } catch { } Ratonazo(e, false); return "hecho"; }
     if (e.TryGetCurrentPattern(InvokePattern.Pattern, out p) && Con(() => ((InvokePattern)p).Invoke())) return "hecho"; if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p) && Con(() => ((TogglePattern)p).Toggle())) return "hecho";
     if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p) && Con(() => ((ExpandCollapsePattern)p).Expand())) return "hecho"; if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p) && Con(() => ((SelectionItemPattern)p).Select())) return "hecho"; Ratonazo(e, false); return "hecho";
   }

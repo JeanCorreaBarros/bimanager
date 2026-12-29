@@ -3,7 +3,7 @@
 const path = require('node:path'), { BrowserWindow, screen } = require('electron');
 module.exports = (ventana) => {
   let b = null, datos = null, lista = null;
-  const pintar = () => lista?.then(() => { if (!datos || !b || b.isDestroyed()) return; const { alPulsar, ...d } = datos, alto = d.detalle?.length ? 250 : 156, a = screen.getPrimaryDisplay().workArea; b.setBounds({ x: a.x + a.width - 436, y: a.y + a.height - alto - 14, width: 420, height: alto });
+  const pintar = () => lista?.then(() => { if (!datos || !b || b.isDestroyed()) return; const { alPulsar, ...d } = datos, alto = d.detalle?.length ? 250 : 156, a = screen.getPrimaryDisplay().workArea; b.setBounds({ x: a.x + 14, y: a.y + a.height - alto - 14, width: 420, height: alto });
     b.showInactive(); return b.webContents.executeJavaScript(`(()=>{const d=${JSON.stringify(d).replace(/[\u2028\u2029]/g, ' ')},q=(s)=>document.querySelector(s);q('#b').textContent=d.titulo;q('#b').className=d.grabando?'g':'';q('#t p').textContent=d.texto;q('#t ul').replaceChildren(...(d.detalle||[]).map((x)=>{const l=document.createElement('li');l.textContent=x;return l}));q('nav').replaceChildren(...d.botones.map(([k,t])=>{const e=document.createElement('a');e.href='bivoo://'+k;e.textContent=t;return e}))})()`); }).catch(() => {});
   return {
     minimizar: () => ventana()?.minimize(), restaurar: () => { const v = ventana(); if (v && !v.isDestroyed()) { if (v.isMinimized()) v.restore(); v.show(); v.focus(); } },
