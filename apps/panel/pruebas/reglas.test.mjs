@@ -279,3 +279,9 @@ test('el chat de la web: nada llega al visitante sin una persona, y cada visitan
   // Sin plan, apagado o sin agente, el enlace deja de responder.
   await pl.guardarExtras(maestro, B, { chat: 'no' }); await falla(c.chatPublico(k.id), /no está disponible/); assert.equal(await c.tomarChat(s), null); await pl.guardarExtras(maestro, B, {}); await n.cambiarEstado(maestro, B, false); await falla(c.chatPublico(k.id), /no está disponible/); await n.cambiarEstado(maestro, B, true); const j2 = await yo(B, 'd@ejemplo.com'); await c.borrarConversacion(j2, t.id); await falla(c.leerChat(p, { llave: a.llave }), /terminó/); await d.quitarAgente(j2, clave); await falla(c.chatPublico(k.id), /no está disponible/);
 });
+
+test('la página de descarga dice la versión que de verdad se descarga', async () => {
+  const { versionDe } = await import('../lib/instalador.js'), b = 'https://github.com/x/y/releases/download/';
+  assert.equal(versionDe(b + 'escritorio-v1.1.0/a.exe'), '1.1.0'); assert.equal(versionDe(b + 'v1.0.0/a.exe'), '1.0.0');
+  for (const x of [null, '', 'https://github.com/login', b + 'movil-v2.0.0/a.exe']) assert.equal(versionDe(x), null);
+});
