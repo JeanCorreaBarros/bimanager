@@ -2,11 +2,12 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 process.env.PANEL_PRUEBA = '1'; delete process.env.DATABASE_URL; if (process.env.PRUEBA_PG) { process.env.DATABASE_URL = process.env.PRUEBA_PG; delete process.env.PANEL_PRUEBA; }
 process.env.CODIGO_INICIAL = 'codigo-inicial-de-prueba';
+const { Aviso } = await import('../lib/seguridad.js');
 const n = await import('../lib/negocio.js'), { q, uno, base } = await import('../lib/db.js'), { huella } = await import('../lib/seguridad.js');
 const C = 'clave-de-pruebas', ip = '1', falla = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); return true; });
 let maestro, dueno, equipo, ver, otra, A, B, app;
 const yo = async (codigo, correo) => n.deSesion((await n.entrarWeb({ codigo, correo, clave: C, ip })).llave);
-const vacio = { clientes: [], piezas: [], resumen: null };
+const vacio = { clientes: [], piezas: [], agentes: [], actividad: [], resumen: null };
 const cli = (e, estado = 'por_contactar') => ({ externo: e, nombre: 'Cliente ' + e, ciudad: 'Cali', sector: 'x', estado, ultimoContacto: null, sigue: '' });
 const pie = (e, cl, cuerpo = 'Hola') => ({ externo: e, clienteExterno: cl, tipo: 'mensaje', titulo: 'M ' + e, detalle: '', asunto: 'As', cuerpo });
 const marca = (p) => huella(p.asunto + '\n' + p.cuerpo);
@@ -47,21 +48,21 @@ test('un solo computador trabaja y los datos no se mezclan', async () => {
   assert.deepEqual([p1.trabaja, p2.trabaja, pv.trabaja, pb.trabaja], [true, false, false, true]);
   app = await n.deApp(p1.llave, true); await falla(n.deApp(p2.llave, true), /solo consulta/); assert.equal(await n.deSesion(p1.llave), null, 'la llave de la app no abre la web');
   await n.sincronizar(app, { ...vacio, clientes: [cli('1'), cli('2', 'no_contactar')], piezas: [pie('a', '1'), pie('b', '2')] });
-  assert.equal((await n.clientes(dueno)).filas.length, 2); assert.equal((await n.clientes(otra)).filas.length, 0); assert.equal((await n.clientes(dueno, { buscar: '%' })).filas.length, 0);
-  const p = (await n.inicio(dueno)).piezas[0]; await falla(n.pieza(otra, p.id), /No existe/); await falla(n.decidir(otra, p.id, true, {}), /No existe/);
+  assert.equal((await n.clientes(dueno)).length, 2); assert.equal((await n.clientes(otra)).length, 0); assert.equal((await n.clientes(dueno, { buscar: '%' })).length, 0);
+  const p = (await n.piezas(dueno))[0]; await falla(n.pieza(otra, p.id), /No existe/); await falla(n.decidir(otra, p.id, true, {}), /No existe/);
   const [k1, k2, k3] = await n.equipos(dueno); await falla(n.desconectar(otra, k1.id), /No existe/); await falla(n.ponerATrabajar(dueno, k3.id), /Solo ver/);
   await n.ponerATrabajar(dueno, k2.id); await falla(n.deApp(p1.llave, true), /solo consulta/); await n.ponerATrabajar(dueno, k1.id); app = await n.deApp(p1.llave, true);
 });
 test('nada sale sin aprobación y la baja es permanente', async () => {
-  const [a, b] = (await n.inicio(dueno)).piezas; const pa = await n.pieza(dueno, a.id), pb = await n.pieza(dueno, b.id);
+  const [a, b] = (await n.piezas(dueno)); const pa = await n.pieza(dueno, a.id), pb = await n.pieza(dueno, b.id);
   assert.equal((await n.aprobadas(app)).length, 0); await falla(n.marcarEnviada(app, 'a'), /no está aprobado/); await assert.rejects(q("UPDATE pieza SET estado='enviada' WHERE id=$1", [a.id]));
   await falla(n.decidir(ver, a.id, true, {}), /no permite/); await falla(n.decidir(dueno, b.id, true, { antes: marca(pb), cuerpo: 'x' }), /no se le escriba/);
   await n.sincronizar(app, { ...vacio, piezas: [pie('a', '1', 'Texto nuevo')] }); await falla(n.decidir(dueno, a.id, true, { antes: marca(pa), cuerpo: 'Hola' }), /cambió/);
   await n.decidir(equipo, a.id, true, { antes: marca(await n.pieza(dueno, a.id)), asunto: 'Nuevo', cuerpo: 'Texto final' }); await falla(n.decidir(dueno, a.id, false), /ya decidió/);
   await n.sincronizar(app, { ...vacio, piezas: [pie('a', '1', 'Cambio de un agente')] }); const [x] = await n.aprobadas(app); assert.deepEqual([x.cuerpo, x.aprobadaPor], ['Texto final', 'equipo']);
   await assert.rejects(q("UPDATE pieza SET cuerpo='otro' WHERE id=$1", [a.id]));
-  await n.marcarEnviada(app, 'a'); await falla(n.marcarEnviada(app, 'a'), /ya se envió/); assert.equal((await n.clientes(dueno, { buscar: 'Cliente 1' })).filas[0].estado, 'contactada');
-  await n.sincronizar(app, { ...vacio, clientes: [cli('2', 'por_contactar')] }); assert.equal((await n.clientes(dueno, { estado: 'no_contactar' })).filas.length, 1); await assert.rejects(q("DELETE FROM cliente WHERE externo='2'"));
+  await n.marcarEnviada(app, 'a'); await falla(n.marcarEnviada(app, 'a'), /ya se envió/); assert.equal((await n.clientes(dueno, { buscar: 'Cliente 1' }))[0].estado, 'contactada');
+  await n.sincronizar(app, { ...vacio, clientes: [cli('2', 'por_contactar')] }); assert.equal((await n.clientes(dueno, { estado: 'no_contactar' })).length, 1); await assert.rejects(q("DELETE FROM cliente WHERE externo='2'"));
 });
 test('las órdenes van en fila, no se repiten y siguen tras un corte', async () => {
   await n.ordenar(dueno, 'Primera'); await n.ordenar(equipo, 'Segunda'); const o = await n.tomarOrden(app); assert.equal(o.texto, 'Primera'); assert.equal((await n.tomarOrden(app)).id, o.id);
@@ -79,4 +80,21 @@ test('al desactivar una empresa se bloquean el panel y la app; los datos quedan'
 test('quitar a una persona cierra todo su acceso', async () => {
   const w = (await n.entrarWeb({ codigo: A, correo: 'e@ejemplo.com', clave: C, ip })).llave, a = await entrar(A, 'pc2', 'e@ejemplo.com'); await n.quitarUsuario(dueno, equipo.id);
   assert.equal(await n.deSesion(w), null); await falla(n.deApp(a.llave), /Vuelve a iniciar/); const o = await n.olvide({ codigo: A, correo: 'e@ejemplo.com', ip }); assert.equal(o, null);
+});
+test('el celular ve la oficina y decide, pero nunca trabaja', async () => {
+  await n.ponerATrabajar(dueno, (await n.equipos(dueno)).find((k) => k.nombre === 'PC pc1').id); app = await n.deApp((await entrar()).llave, true); const fecha = new Date().toISOString(), ev = { externo: 'e1', agente: 'Redactora', texto: 'Escribió', fecha };
+  await n.sincronizar(app, { ...vacio, agentes: [{ clave: 'redactora', nombre: 'Redactora', oficio: '', estado: 'trabajando', tarea: 'Escribe', avance: 50 }], actividad: [ev, ev], piezas: [pie('m', '1')] });
+  const c = await n.entrarApp({ codigo: A, correo: 'd@ejemplo.com', clave: C, ip, marca: 'pc1', equipo: 'Celular', tipo: 'movil' }); assert.equal(c.trabaja, false); assert.ok(await n.deApp((await entrar(B, 'cel')).llave));
+  const s = await n.deApp(c.llave); await falla(n.deApp(c.llave, true), /solo consulta/); const o = await n.oficina(s); assert.deepEqual([o.agentes[0].tarea, o.actividad.length], ['Escribe', 1]); assert.equal((await n.oficina(otra)).agentes.length, 0);
+  await falla(n.ponerATrabajar(dueno, s.equipo_id), /celular/); await assert.rejects(q('UPDATE equipo SET trabaja=true WHERE id=$1', [s.equipo_id])); await n.ordenar(s, 'Desde el celular');
+  const p = (await n.piezas(s)).find((x) => x.estado === 'por_aprobar' && x.titulo === 'M m'); await n.decidir(s, p.id, true, { asunto: p.asunto, cuerpo: p.cuerpo, antes: marca(p) }); assert.ok((await n.aprobadas(app)).some((x) => x.externo === 'm')); assert.equal((await n.resultados(otra)).bitacora.some((b) => /M m/.test(b.accion)), false);
+  const cv = await n.deApp((await n.entrarApp({ codigo: A, correo: 'v@ejemplo.com', clave: C, ip, marca: 'cel2', equipo: 'Celular 2', tipo: 'movil' })).llave); await falla(n.ordenar(cv, 'Algo'), /no permite/);
+});
+test('desde la app no se llega al panel maestro, ni con el usuario maestro', async () => {
+  for (const tipo of ['movil', 'escritorio']) {
+    const a = await n.entrarApp({ codigo: maestro.codigo, correo: 'yo@ejemplo.com', clave: C, ip, marca: 'maestro-' + tipo, equipo: 'App', tipo }), s = await n.deApp(a.llave), antes = (await n.empresas(maestro)).length;
+    assert.equal(await n.deSesion(a.llave), null, 'la llave de la app no abre la web'); assert.ok(!s.maestro);
+    await assert.rejects(async () => n.empresas(s), Aviso); await assert.rejects(async () => n.crearEmpresa(s, { empresa: 'Nueva', ciudad: '', nombre: 'Z', correo: 'z@ejemplo.com' }), Aviso);
+    await assert.rejects(async () => n.cambiarEstado(s, B, false), Aviso); assert.equal((await n.empresas(maestro)).length, antes);
+  }
 });

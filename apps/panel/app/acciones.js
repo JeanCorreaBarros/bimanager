@@ -28,13 +28,13 @@ export const crearEmpresa = async (_, f) => intentar(async () => {
   const d = await n.crearEmpresa(await yo(), { empresa: v(f, 'empresa'), ciudad: v(f, 'ciudad'), nombre: v(f, 'nombre'), correo: v(f, 'correo') });
   return resultado(d, { ok: 'Empresa creada. Este es su ID:', codigo: d.codigo });
 });
-export const estadoEmpresa = async (_, f) => intentar(async () => { await n.cambiarEstado(await yo(), v(f, 'codigo'), v(f, 'activa') === '1'); revalidatePath('/maestro'); redirect('/maestro'); });
+export const estadoEmpresa = async (_, f) => intentar(async () => { await n.cambiarEstado(await yo(), v(f, 'codigo'), v(f, 'activa') === '1'); revalidatePath('/maestro', 'layout'); return { listo: true }; });
 export const reinvitar = async (_, f) => intentar(async () => resultado(await n.reinvitarDueno(await yo(), v(f, 'codigo')), { ok: 'Enlace nuevo creado.' }));
 
 const enEmpresa = (fn) => async (_, f) => intentar(async () => { const u = await yo(), r = await fn(u, f); revalidatePath(`/e/${u.codigo}`, 'layout'); return r ?? { listo: true }; });
 export const ordenar = async (a, f) => enEmpresa(async (u, f) => { await n.ordenar(u, v(f, 'texto')); })(a, f);
 export const cancelarOrden = async (a, f) => enEmpresa((u, f) => n.cancelarOrden(u, v(f, 'id')))(a, f);
-export const decidir = async (a, f) => enEmpresa(async (u, f) => { await n.decidir(u, v(f, 'id'), v(f, 'que') === 'aprobar', { asunto: v(f, 'asunto'), cuerpo: v(f, 'cuerpo').replace(/\r\n/g, '\n'), antes: v(f, 'antes') }); revalidatePath(`/e/${u.codigo}`, 'layout'); redirect(`/e/${u.codigo}`); })(a, f);
+export const decidir = async (a, f) => enEmpresa(async (u, f) => { await n.decidir(u, v(f, 'id'), v(f, 'que') === 'aprobar', { asunto: v(f, 'asunto'), cuerpo: v(f, 'cuerpo').replace(/\r\n/g, '\n'), antes: v(f, 'antes') }); })(a, f);
 export const invitar = async (a, f) => enEmpresa(async (u, f) => resultado(await n.invitarUsuario(u, { nombre: v(f, 'nombre'), correo: v(f, 'correo'), rol: v(f, 'rol') }), { ok: 'Usuario creado.' }))(a, f);
 export const enlaceUsuario = async (a, f) => enEmpresa(async (u, f) => resultado(await n.enlaceUsuario(u, v(f, 'id')), { ok: 'Enlace nuevo creado.' }))(a, f);
 export const quitarUsuario = async (a, f) => enEmpresa((u, f) => n.quitarUsuario(u, v(f, 'id')))(a, f);

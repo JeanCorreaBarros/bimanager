@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS equipo(
   creado timestamptz NOT NULL DEFAULT now(),
   UNIQUE (empresa_id, marca)
 );
+ALTER TABLE equipo ADD COLUMN IF NOT EXISTS tipo text NOT NULL DEFAULT 'escritorio' CHECK (tipo IN ('escritorio','movil'));
+-- El celular mira y decide; los agentes solo trabajan en un computador.
+DO $f$ BEGIN ALTER TABLE equipo ADD CONSTRAINT movil_no_trabaja CHECK (tipo='escritorio' OR NOT trabaja); EXCEPTION WHEN duplicate_object THEN NULL; END $f$;
 CREATE UNIQUE INDEX IF NOT EXISTS un_equipo_trabaja ON equipo(empresa_id) WHERE trabaja;
 
 CREATE TABLE IF NOT EXISTS sesion(
@@ -108,6 +111,18 @@ CREATE TABLE IF NOT EXISTS pieza(
   -- Nada sale sin que una persona lo apruebe, aunque falle el resto del código.
   CONSTRAINT con_aprobacion CHECK (estado NOT IN ('aprobada','enviada') OR (decidida_por IS NOT NULL AND decidida_en IS NOT NULL))
 );
+
+-- La oficina en vivo: qué hace cada agente y lo último que pasó.
+CREATE TABLE IF NOT EXISTS agente(
+  empresa_id uuid NOT NULL REFERENCES empresa(id), clave text NOT NULL, nombre text NOT NULL, oficio text NOT NULL DEFAULT '',
+  estado text NOT NULL CHECK (estado IN ('trabajando','libre','pausa')), tarea text NOT NULL DEFAULT '', avance int CHECK (avance BETWEEN 0 AND 100), orden int NOT NULL DEFAULT 0,
+  actualizado timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (empresa_id, clave)
+);
+CREATE TABLE IF NOT EXISTS actividad(
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, empresa_id uuid NOT NULL REFERENCES empresa(id), externo text NOT NULL,
+  agente text NOT NULL DEFAULT '', texto text NOT NULL, fecha timestamptz NOT NULL, UNIQUE (empresa_id, externo)
+);
+CREATE INDEX IF NOT EXISTS actividad_reciente ON actividad(empresa_id, fecha DESC);
 
 CREATE TABLE IF NOT EXISTS resumen(empresa_id uuid PRIMARY KEY REFERENCES empresa(id), datos jsonb NOT NULL, actualizado timestamptz NOT NULL DEFAULT now());
 

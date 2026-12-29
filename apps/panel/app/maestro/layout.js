@@ -2,5 +2,5 @@ import { maestro } from '../../lib/sesion.js';
 import { Marco } from '../ui';
 export default async function L({ children }) {
   const yo = await maestro();
-  return <Marco grupo="Panel maestro" nombre="Solo para ti" persona={yo.nombre} enlaces={[['Empresas', '/maestro'], ['Nueva empresa', '/maestro/nueva'], ['Descargar la app', '/maestro/descargar']]} volver={[`Entrar a ${yo.empresa}`, `/e/${yo.codigo}`]}>{children}</Marco>;
+  return <Marco persona={yo.nombre} detalle="Usuario maestro" enlaces={[['Empresas', '/maestro', 'clientes'], ['Nueva empresa', '/maestro/nueva', 'nueva']]} extras={[['Descargar la app', '/maestro/descargar', 'descargar']]} otros={[[`Entrar a ${yo.empresa}`, `/e/${yo.codigo}`]]}>{children}</Marco>;
 }

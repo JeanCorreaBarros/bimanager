@@ -11,7 +11,7 @@
 ## Quién hace qué
 - **El panel manda.** Guarda empresas, usuarios, permisos, órdenes y aprobaciones. Es el único que habla con la base de datos.
 - **La app de escritorio trabaja.** Pide órdenes, las hace y devuelve el resultado. En cada empresa trabaja un solo computador; los demás consultan.
-- **La app móvil** solo consultará y decidirá. No ejecuta agentes.
+- **La app móvil** mostrará la misma oficina en vivo y permitirá ordenar y aprobar. No ejecuta agentes: muestra lo que la app de escritorio envía al panel.
 
 ## Reglas que se cumplen en todas las partes
 - Nada sale sin aprobación. En el panel lo impide la propia base de datos, además del código.

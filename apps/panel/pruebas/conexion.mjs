@@ -11,5 +11,10 @@ let [c, r] = await entrar('FERRE-PRUE'); assert.equal(c, 200, JSON.stringify(r))
 [c, r] = await entrar('TRANS-PRUE'); assert.deepEqual([c, r.bloqueada], [403, true]);
 for (const p of ['/maestro', '/e/BIVOO-PRUE', '/e/BIVOO-PRUE/usuarios']) { const x = await fetch(U + p, { redirect: 'manual' }); assert.ok(x.status === 307 && x.headers.get('location').endsWith('/entrar'), `${p} ${x.status}`); }
 const csv = await fetch(U + '/e/BIVOO-PRUE/clientes/csv', { redirect: 'manual' }); assert.equal(csv.status, 404); assert.equal(csv.headers.get('x-frame-options'), 'DENY');
-await pedir('salir', {}, k); [c] = await pedir('latido', {}, k); assert.equal(c, 401);
+[c, r] = await pedir('entrar', { codigo: 'BIVOO-PRUE', correo: 'dueno@ejemplo.com', clave, marca: 'celular-de-prueba-01', equipo: 'Celular simulado', tipo: 'movil' }); assert.deepEqual([c, r.trabaja], [200, false]); const m = r.llave;
+[c, r] = await pedir('oficina', {}, m); assert.equal(c, 200); assert.ok(r.agentes.length);
+// El celular nunca llega al panel maestro, aunque entre el usuario maestro.
+for (const a of ['maestro', 'empresas', 'crear', 'crearEmpresa', 'estadoEmpresa']) { [c] = await pedir(a, {}, m); assert.equal(c, 404, a); }
+for (const p of ['/maestro', '/maestro/nueva', '/e/BIVOO-PRUE']) { const x = await fetch(U + p, { redirect: 'manual', headers: { cookie: `panel=${m}`, authorization: `Bearer ${m}` } }); assert.ok(x.status === 307 && x.headers.get('location').endsWith('/entrar'), `${p} ${x.status}`); }
+await pedir('salir', {}, m); await pedir('salir', {}, k); [c] = await pedir('latido', {}, k); assert.equal(c, 401);
 console.log('Conexión de la app: todo correcto');

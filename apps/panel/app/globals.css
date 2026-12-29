@@ -1,26 +1,36 @@
 @import "tailwindcss";
 @theme {
-  --font-sans: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
-  --color-noche: #1c1238; --color-noche2: #33245f; --color-violeta: #6a3df0; --color-violeta2: #5327d6; --color-coral: #f2673c;
-  --color-gris: #574d70; --color-linea: #dcd6ea; --color-borde: #8f84ab; --color-fondo: #f4f2f9; --color-lila: #d5caf5; --color-peligro: #a83a16;
+  --font-sans: "Urbanist Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-noche: #0e111a; --color-carbon: #1b1f2b; --color-carbon2: #2a2f3d; --color-lima: #a3ff12; --color-lima2: #b9ff4d;
+  --color-gris: #5a6170; --color-niebla: #b4bac7; --color-linea: #e6e8ed; --color-papel: #f2f3f6;
 }
 @layer base {
-  body { @apply bg-fondo text-noche font-medium leading-normal; }
-  h1 { @apply text-[34px] leading-tight font-black; }
-  h2 { @apply text-[21px] font-black; }
+  html { background: #0e111a; }
+  body { @apply min-h-screen text-white font-medium leading-normal; background: linear-gradient(180deg, #2b3648 0, #161b27 260px, #0e111a 520px, #0e111a calc(100% - 420px), #243044 100%) no-repeat; font-feature-settings: "tnum"; }
+  h1 { @apply text-[34px] leading-tight font-normal sm:text-[44px]; text-wrap: balance; }
+  h2 { @apply text-xl font-medium; }
   button, summary { cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--color-coral); outline-offset: 2px; }
+  button:disabled { cursor: default; }
+  summary { list-style: none; } summary::-webkit-details-marker { display: none; }
+  :focus-visible { outline: 3px solid var(--color-lima); outline-offset: 2px; }
+  .claro :focus-visible { outline-color: #4a7a00; }
+  .claro .oscuro :focus-visible { outline-color: var(--color-lima); }
+  dialog::backdrop { background: rgb(5 7 12 / .7); }
 }
 @layer components {
-  .boton { @apply inline-flex min-h-11 items-center justify-center rounded-lg px-5 font-extrabold bg-violeta text-white no-underline hover:bg-violeta2 disabled:opacity-60 disabled:cursor-wait; }
-  .boton-claro { @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-extrabold bg-white text-noche border-[1.5px] border-[#bdb3d6] no-underline hover:border-violeta disabled:opacity-60; }
-  .boton-peligro { @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-extrabold bg-white text-[#8f2f10] border-[1.5px] border-[#c98a76] no-underline hover:border-peligro disabled:opacity-60; }
-  .caja { @apply bg-white border border-linea rounded-xl p-5 sm:p-6 flex flex-col gap-4; }
-  .campo { @apply w-full min-h-11 rounded-lg border-[1.5px] border-borde bg-white px-3 py-2 text-noche; }
-  .enlace { @apply text-violeta2 font-bold underline underline-offset-2; }
-  .tabla { @apply w-full border-separate border-spacing-0; }
-  .tabla th, .tabla td { @apply px-4 py-3.5 text-left align-middle border-b border-[#ebe7f4]; }
-  .tabla thead th { @apply text-sm text-gris border-linea; }
-  .tabla tbody th { @apply font-extrabold; }
-  .tabla tbody tr:last-child > * { border-bottom: 0; }
+  .boton { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-bold bg-lima text-noche no-underline transition-colors hover:bg-lima2 disabled:opacity-60; }
+  .boton-claro { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-bold bg-white text-noche no-underline transition-colors hover:bg-[#dfe3ea] disabled:opacity-60; }
+  .boton-linea { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/25 px-5 font-bold text-white no-underline transition-colors hover:border-white disabled:opacity-60; }
+  .boton-peligro { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-bold bg-[#ff8a70] text-noche transition-colors hover:bg-[#ffa38e] disabled:opacity-60; }
+  .redondo { @apply relative inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/20 text-white transition-colors hover:border-white; }
+  .caja { @apply flex min-w-0 flex-col gap-4 rounded-[26px] bg-gradient-to-br from-carbon2 to-carbon p-5 sm:p-6; }
+  .ficha { @apply rounded-[18px] bg-white/[.07] p-4; }
+  .campo { @apply w-full min-h-11 rounded-[14px] border border-white/30 bg-white/[.06] px-4 py-2.5 text-white placeholder:text-niebla; }
+  .campo:is(select) { @apply rounded-full pr-9; } .campo option { @apply bg-carbon text-white; }
+  .enlace { @apply font-bold text-lima underline underline-offset-4; }
+  .rayas { background: repeating-linear-gradient(-55deg, var(--color-lima) 0 5px, #7fd400 5px 8px); }
 }
+@keyframes entra { from { opacity: 0; transform: translateY(6px); } }
+.entra { animation: entra .22s ease-out; }
+@keyframes late { 50% { opacity: .35; } } .late { animation: late 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

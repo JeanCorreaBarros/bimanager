@@ -11,8 +11,9 @@
     "test": "node --test pruebas/*.test.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/nunito": "^6.0.1",
+    "@fontsource-variable/urbanist": "^6.0.1",
     "@tailwindcss/postcss": "^4.3.5",
+    "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "nodemailer": "^11.4.1",
     "pg": "^8.23.1",

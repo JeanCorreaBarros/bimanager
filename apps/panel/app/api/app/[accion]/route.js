@@ -1,19 +1,24 @@
 // Puerta de la app de escritorio. Cada pedido lleva su llave; si la empresa está desactivada responde bloqueada: true.
 import { z } from 'zod';
 import * as n from '../../../../lib/negocio.js';
-import { Aviso } from '../../../../lib/seguridad.js';
+import { Aviso, huella } from '../../../../lib/seguridad.js';
 import { ipDe } from '../../../../lib/sesion.js';
 const t = (max, min = 0) => z.string().trim().min(min).max(max), senal = z.enum(['conectado', 'falta', 'error']).optional(), meta = z.tuple([z.number().int().min(0).max(9999), z.number().int().min(0).max(9999)]).optional();
 const externo = t(80, 1);
 const FORMAS = {
-  entrar: z.object({ codigo: t(20, 1), correo: t(200, 1), clave: z.string().min(1).max(200), marca: t(200, 16), equipo: t(80, 1) }),
+  entrar: z.object({ codigo: t(20, 1), correo: t(200, 1), clave: z.string().min(1).max(200), marca: t(200, 16), equipo: t(80, 1), tipo: z.enum(['escritorio', 'movil']).default('escritorio') }),
   latido: z.object({ claude: senal, correo: senal, voz: senal }),
   tomar: z.object({}), aprobadas: z.object({}), salir: z.object({}),
   terminar: z.object({ id: z.union([z.string(), z.number()]).transform(String), estado: z.enum(['hecha', 'fallo']), resultado: t(2000) }),
   enviada: z.object({ externo }),
+  oficina: z.object({}), clientes: z.object({ buscar: t(80).default('') }), piezas: z.object({}), ordenes: z.object({}),
+  ordenar: z.object({ texto: t(1000, 3) }), cancelar: z.object({ id: t(15, 1) }),
+  decidir: z.object({ id: t(15, 1), aprobar: z.boolean(), asunto: t(200).default(''), cuerpo: z.string().max(5000).default(''), leido: z.object({ asunto: z.string().max(5000), cuerpo: z.string().max(6000) }).optional() }),
   sincronizar: z.object({
     clientes: z.array(z.object({ externo, nombre: t(200, 1), ciudad: t(80).default('Sin confirmar'), sector: t(120).default('Sin confirmar'), estado: z.enum(['por_contactar', 'contactada', 'respondio', 'con_reunion', 'ganada', 'descartada', 'no_contactar']), ultimoContacto: z.iso.datetime().nullable().default(null), sigue: t(200).default('') })).max(200).default([]),
     piezas: z.array(z.object({ externo, clienteExterno: t(80).nullable().default(null), tipo: z.enum(['mensaje', 'contenido']), titulo: t(200, 1), detalle: t(200).default(''), asunto: t(200).default(''), cuerpo: t(5000, 1) })).max(100).default([]),
+    agentes: z.array(z.object({ clave: t(40, 1), nombre: t(80, 1), oficio: t(200).default(''), estado: z.enum(['trabajando', 'libre', 'pausa']), tarea: t(300).default(''), avance: z.number().int().min(0).max(100).nullable().default(null) })).max(30).default([]),
+    actividad: z.array(z.object({ externo, agente: t(80).default(''), texto: t(500, 1), fecha: z.iso.datetime() })).max(200).default([]),
     resumen: z.object({ nuevas: meta, mensajes: meta, reels: meta, reuniones: meta }).nullable().default(null),
   }),
 };
@@ -26,7 +31,13 @@ const HACER = {
   enviada: async (s, d) => { await n.marcarEnviada(s, d.externo); },
   salir: async (s) => { await n.salirApp(s); },
 };
-const LIBRES = new Set(['latido', 'salir']), MAX = 2_000_000, dar = (o, status = 200) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store' } });
+// Lo que puede hacer cualquier sesión, también la del celular. Cada función revisa los permisos de la persona.
+Object.assign(HACER, {
+  oficina: (s) => n.oficina(s), clientes: async (s, d) => ({ clientes: await n.clientes(s, d) }), piezas: async (s) => ({ piezas: await n.piezas(s) }), ordenes: async (s) => ({ ordenes: await n.ordenes(s) }),
+  ordenar: async (s, d) => { await n.ordenar(s, d.texto); }, cancelar: async (s, d) => { await n.cancelarOrden(s, d.id); },
+  decidir: async (s, d) => { await n.decidir(s, d.id, d.aprobar, { asunto: d.asunto, cuerpo: d.cuerpo, antes: d.leido && huella(d.leido.asunto + '\n' + d.leido.cuerpo) }); },
+});
+const LIBRES = new Set(['latido', 'salir', 'oficina', 'clientes', 'piezas', 'ordenes', 'ordenar', 'cancelar', 'decidir']), MAX = 2_000_000, dar = (o, status = 200) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store' } });
 export async function POST(p, { params }) {
   try {
     const { accion } = await params; if (!Object.hasOwn(FORMAS, accion)) return dar({ error: 'No existe.' }, 404);
